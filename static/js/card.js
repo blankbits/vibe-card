@@ -9,7 +9,7 @@
   if (snowCanvas && snowCanvas.getContext) {
     const ctx = snowCanvas.getContext("2d");
     const flakes = [];
-    const flakeCount = 48;
+    const flakeCount = 46;
 
     const resize = () => {
       snowCanvas.width = window.innerWidth;
@@ -22,10 +22,11 @@
       flakes.push({
         x: Math.random() * window.innerWidth,
         y: Math.random() * window.innerHeight,
-        r: 1.1 + Math.random() * 2.4,
-        speed: 0.35 + Math.random() * 0.75,
+        r: 1.1 + Math.random() * 2.3,
+        speed: 0.35 + Math.random() * 0.7,
         drift: (Math.random() - 0.5) * 0.45,
-        alpha: 0.2 + Math.random() * 0.45,
+        alpha: 0.2 + Math.random() * 0.42,
+        warm: i % 5 === 0,
       });
     }
 
@@ -43,7 +44,9 @@
         if (f.x < -6) f.x = snowCanvas.width + 6;
         ctx.beginPath();
         ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(255, 252, 245, ${f.alpha})`;
+        ctx.fillStyle = f.warm
+          ? `rgba(235, 213, 162, ${f.alpha})`
+          : `rgba(255, 252, 245, ${f.alpha})`;
         ctx.fill();
       }
       rafId = window.requestAnimationFrame(drawSnow);
@@ -83,12 +86,6 @@
     const waxSealBtn = document.getElementById("wax-seal-btn");
     const openedStage = document.getElementById("opened-stage");
     const replayBtn = document.getElementById("replay-envelope-btn");
-
-    const stationeryCard = document.getElementById("stationery-card");
-    const tabFront = document.getElementById("tab-front");
-    const tabBack = document.getElementById("tab-back");
-    const flipToBackBtn = document.getElementById("flip-to-back-btn");
-    const flipToFrontBtn = document.getElementById("flip-to-front-btn");
     const videoPlayer = document.getElementById("card-video-player");
 
     let openedReceiptSent = false;
@@ -111,17 +108,6 @@
       }).catch(() => {});
     };
 
-    const setFlipped = (flipped) => {
-      if (!stationeryCard) return;
-      stationeryCard.classList.toggle("is-flipped", flipped);
-      if (tabFront && tabBack) {
-        tabFront.classList.toggle("active", !flipped);
-        tabFront.setAttribute("aria-selected", String(!flipped));
-        tabBack.classList.toggle("active", flipped);
-        tabBack.setAttribute("aria-selected", String(flipped));
-      }
-    };
-
     const openEnvelope = () => {
       if (isOpening || !envelope || !envelopeStage || !openedStage) return;
       isOpening = true;
@@ -136,7 +122,6 @@
           envelopeStage.classList.remove("is-dismissing");
           openedStage.classList.remove("hidden");
           if (replayBtn) replayBtn.classList.remove("hidden");
-          setFlipped(false);
           window.scrollTo({ top: 0, behavior: prefersReduced ? "auto" : "smooth" });
         }, prefersReduced ? 10 : 340);
       }, delay);
@@ -151,12 +136,6 @@
 
     if (envelope) {
       envelope.addEventListener("click", openEnvelope);
-      envelope.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          openEnvelope();
-        }
-      });
     }
 
     if (replayBtn) {
@@ -166,14 +145,8 @@
         if (openedStage) openedStage.classList.add("hidden");
         if (envelopeStage) envelopeStage.classList.remove("hidden");
         replayBtn.classList.add("hidden");
-        setFlipped(false);
       });
     }
-
-    if (tabFront) tabFront.addEventListener("click", () => setFlipped(false));
-    if (tabBack) tabBack.addEventListener("click", () => setFlipped(true));
-    if (flipToBackBtn) flipToBackBtn.addEventListener("click", () => setFlipped(true));
-    if (flipToFrontBtn) flipToFrontBtn.addEventListener("click", () => setFlipped(false));
 
     if (videoPlayer) {
       videoPlayer.addEventListener("play", () => sendReceipt("video_watched"));
@@ -187,24 +160,44 @@
     }
   }
 
-  // ---------------- Copy Link Buttons in Admin Studio ----------------
+  // ---------------- Copy Helpers in Admin Studio ----------------
+  const copyText = async (text) => {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const temp = document.createElement("textarea");
+      temp.value = text;
+      temp.style.position = "fixed";
+      temp.style.opacity = "0";
+      document.body.appendChild(temp);
+      temp.select();
+      document.execCommand("copy");
+      document.body.removeChild(temp);
+    }
+  };
+
   document.querySelectorAll(".copy-link-btn").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const url = btn.getAttribute("data-copy-url");
       if (!url) return;
       const original = btn.textContent;
-      try {
-        await navigator.clipboard.writeText(url);
-        btn.textContent = "Copied!";
-      } catch {
-        const temp = document.createElement("input");
-        temp.value = url;
-        document.body.appendChild(temp);
-        temp.select();
-        document.execCommand("copy");
-        document.body.removeChild(temp);
-        btn.textContent = "Copied!";
-      }
+      await copyText(url);
+      btn.textContent = "Copied!";
+      window.setTimeout(() => {
+        btn.textContent = original;
+      }, 1600);
+    });
+  });
+
+  document.querySelectorAll(".copy-target-btn").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const targetId = btn.getAttribute("data-copy-target");
+      const el = targetId ? document.getElementById(targetId) : null;
+      if (!el) return;
+      const text = el.textContent || "";
+      const original = btn.textContent;
+      await copyText(text.trim());
+      btn.textContent = "Copied!";
       window.setTimeout(() => {
         btn.textContent = original;
       }, 1600);

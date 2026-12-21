@@ -9,8 +9,8 @@ from pydantic import BaseModel, Field
 
 THEMES: dict[str, dict[str, str]] = {
     "evergreen": {
-        "label": "Evergreen & Brass",
-        "description": "Deep forest pine envelope, antique gold wax seal, warm cotton paper.",
+        "label": "Evergreen & Champagne Gold",
+        "description": "Deep forest pine envelope, brushed gold wax seal, warm cotton paper.",
     },
     "crimson": {
         "label": "Crimson & Ivory",

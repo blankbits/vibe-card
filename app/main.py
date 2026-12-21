@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+import csv
+import io
 import mimetypes
 import re
 import secrets
 from datetime import datetime
 from pathlib import Path
 from typing import List, Optional, Tuple
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
@@ -21,6 +23,7 @@ from app.models import (
     DEFAULT_DEMO_PHOTO_URL,
     DEFAULT_THEME,
     ReceiptPayload,
+    Recipient,
     THEMES,
     safe_external_url,
     slugify,
@@ -32,6 +35,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 ALLOWED_PHOTO_TYPES = {"image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"}
 ALLOWED_VIDEO_TYPES = {"video/mp4", "video/webm", "video/quicktime"}
 RECIPIENT_LINE_RE = re.compile(r"^\s*(.+?)\s*(?:<\s*([^>\s]+@[^>\s]+)\s*>)?\s*$")
+CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 
 
 def format_timestamp(iso_str: Optional[str]) -> str:
@@ -44,22 +48,122 @@ def format_timestamp(iso_str: Optional[str]) -> str:
         return iso_str
 
 
+def extract_first_name(full_name: str) -> str:
+    cleaned = full_name.strip()
+    if not cleaned:
+        return "Friend"
+    # Keep coupled salutations intact (e.g. "Alex & Jordan", "Mom and Dad")
+    if " & " in cleaned or " and " in cleaned.lower():
+        return cleaned
+    return cleaned.split()[0]
+
+
+def csv_safe(value: str) -> str:
+    if value and value[0] in CSV_FORMULA_PREFIXES:
+        return "'" + value
+    return value
+
+
 def parse_recipient_lines(raw_text: str) -> List[Tuple[str, str]]:
     entries: List[Tuple[str, str]] = []
-    for line in raw_text.splitlines():
+    for idx, line in enumerate(raw_text.splitlines()):
         line = line.strip()
         if not line:
             continue
         if "," in line and "<" not in line:
-            parts = [p.strip() for p in line.split(",", 1)]
-            if "@" in parts[1]:
-                entries.append((parts[0], parts[1]))
+            cols = [c.strip().strip('"') for c in next(csv.reader([line]))]
+            lower_cols = [c.lower() for c in cols]
+            if idx == 0 and any(h in lower_cols for h in ("email", "full name", "first name", "name")):
+                if not any("@" in c for c in cols):
+                    continue
+            if len(cols) >= 3 and "@" in cols[2]:
+                full_name = f"{cols[0]} {cols[1]}".strip()
+                if full_name:
+                    entries.append((full_name, cols[2]))
+                    continue
+            if len(cols) >= 2 and "@" in cols[1]:
+                entries.append((cols[0], cols[1]))
                 continue
         match = RECIPIENT_LINE_RE.match(line)
         if match:
             name, email = match.group(1), match.group(2) or ""
             entries.append((name, email))
     return entries
+
+
+def build_gmail_compose_url(card: Card, recipient: Recipient, personal_url: str) -> str:
+    first_name = extract_first_name(recipient.name)
+    subject = f"{card.title} — {card.subtitle} ({card.sender_name})"
+    body = (
+        f"Hi {first_name},\n\n"
+        f"We sent you a holiday card! Open your wax-sealed envelope here:\n"
+        f"{personal_url}\n\n"
+        f"{card.signature}\n"
+        f"{card.sender_name}"
+    )
+    params = {
+        "view": "cm",
+        "fs": "1",
+        "to": recipient.email or "",
+        "su": subject,
+        "body": body,
+    }
+    return f"https://mail.google.com/mail/?{urlencode(params)}"
+
+
+def build_gmail_merge_template(card: Card) -> str:
+    return (
+        f"Subject: {card.title} — {card.subtitle} ({card.sender_name})\n\n"
+        "Hi @First Name,\n\n"
+        "We sent you a holiday card! Open your personal envelope here:\n"
+        "@Card Link\n\n"
+        f"{card.signature}\n"
+        f"{card.sender_name}"
+    )
+
+
+def build_apps_script_snippet(card: Card) -> str:
+    safe_subject = f"{card.title} — {card.subtitle} ({card.sender_name})".replace('"', '\\"')
+    safe_sig = card.signature.replace('"', '\\"')
+    safe_sender = card.sender_name.replace('"', '\\"')
+    return (
+        "function sendHolidayCards() {\n"
+        "  const DRY_RUN_CREATE_DRAFTS = true; // Set to false to send immediately\n"
+        "  const sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();\n"
+        "  const rows = sheet.getDataRange().getValues();\n"
+        "  const headers = rows[0];\n"
+        "  const idx = (name) => headers.indexOf(name);\n"
+        "  let sentCol = idx('Email Sent');\n"
+        "  if (sentCol === -1) {\n"
+        "    sentCol = headers.length;\n"
+        "    sheet.getRange(1, sentCol + 1).setValue('Email Sent');\n"
+        "  }\n"
+        "  for (let i = 1; i < rows.length; i++) {\n"
+        "    const row = rows[i];\n"
+        "    const email = String(row[idx('Email')] || '').trim();\n"
+        "    const firstName = String(row[idx('First Name')] || 'Friend').trim();\n"
+        "    const cardLink = String(row[idx('Card Link')] || '').trim();\n"
+        "    if (!email || !cardLink || row[sentCol]) continue;\n"
+        f'    const subject = "{safe_subject}";\n'
+        "    const body = [\n"
+        "      `Hi ${firstName},`,\n"
+        "      '',\n"
+        "      'We sent you a holiday card! Open your personal envelope here:',\n"
+        "      cardLink,\n"
+        "      '',\n"
+        f'      "{safe_sig}",\n'
+        f'      "{safe_sender}"\n'
+        "    ].join('\\n');\n"
+        "    if (DRY_RUN_CREATE_DRAFTS) {\n"
+        "      GmailApp.createDraft(email, subject, body);\n"
+        "      sheet.getRange(i + 1, sentCol + 1).setValue('Drafted');\n"
+        "    } else {\n"
+        "      GmailApp.sendEmail(email, subject, body);\n"
+        "      sheet.getRange(i + 1, sentCol + 1).setValue(new Date().toISOString());\n"
+        "    }\n"
+        "  }\n"
+        "}\n"
+    )
 
 
 def parse_range_header(range_header: str, file_size: int, max_chunk: int) -> Optional[Tuple[int, int]]:
@@ -309,7 +413,20 @@ def create_app(
             if not active_card and cards:
                 active_card = cards[0]
 
+        base = _base_url(request)
         recipients = data_store.list_recipients(active_card.slug) if active_card else []
+        recipient_rows = []
+        if active_card:
+            for r in recipients:
+                personal_url = f"{base}/c/{active_card.slug}?t={r.token}"
+                recipient_rows.append(
+                    {
+                        "recipient": r,
+                        "personal_url": personal_url,
+                        "gmail_url": build_gmail_compose_url(active_card, r, personal_url),
+                    }
+                )
+
         comments = data_store.list_comments(active_card.slug) if active_card else []
         stats = {
             "total_recipients": len(recipients),
@@ -326,14 +443,68 @@ def create_app(
                 "active_card": active_card,
                 "creating_new": creating_new,
                 "recipients": recipients,
+                "recipient_rows": recipient_rows,
                 "comments": comments,
                 "stats": stats,
                 "themes": THEMES,
-                "base_url": _base_url(request),
+                "base_url": base,
+                "gmail_merge_template": build_gmail_merge_template(active_card) if active_card else "",
+                "apps_script_snippet": build_apps_script_snippet(active_card) if active_card else "",
                 "notice": notice,
                 "storage_backend": cfg.storage_backend,
                 "gcs_bucket": cfg.gcs_bucket,
                 "gcp_project": cfg.gcp_project,
+            },
+        )
+
+    @application.get("/admin/cards/{slug}/recipients.csv")
+    def admin_export_recipients_csv(request: Request, slug: str):
+        if not auth.is_authenticated(request):
+            return RedirectResponse(url="/admin/login", status_code=303)
+        card = data_store.get_card(slug)
+        if not card:
+            raise HTTPException(status_code=404, detail="Card not found")
+
+        base = _base_url(request)
+        recipients = data_store.list_recipients(slug)
+        buf = io.StringIO()
+        writer = csv.writer(buf)
+        writer.writerow(
+            [
+                "First Name",
+                "Full Name",
+                "Email",
+                "Card Link",
+                "Card Title",
+                "Sender Name",
+                "Opened",
+                "Open Count",
+                "Video Watched",
+            ]
+        )
+        for r in recipients:
+            personal_url = f"{base}/c/{slug}?t={r.token}"
+            writer.writerow(
+                [
+                    csv_safe(extract_first_name(r.name)),
+                    csv_safe(r.name),
+                    csv_safe(r.email),
+                    personal_url,
+                    csv_safe(card.title),
+                    csv_safe(card.sender_name),
+                    "Yes" if r.open_count > 0 else "No",
+                    r.open_count,
+                    "Yes" if r.video_watch_count > 0 else "No",
+                ]
+            )
+
+        filename = f"{slug}-gmail-mail-merge.csv"
+        return Response(
+            content=buf.getvalue().encode("utf-8"),
+            media_type="text/csv; charset=utf-8",
+            headers={
+                "Content-Disposition": f'attachment; filename="{filename}"',
+                "Cache-Control": "no-store",
             },
         )
 

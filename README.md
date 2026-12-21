@@ -3,10 +3,11 @@
 Personal animated online holiday cards (Paperless Post style) built with **Python (FastAPI + Jinja2 + HTMX)** and hosted on **Google Cloud Run + Firestore + Cloud Storage**.
 
 ## Features
-- **Wax-Sealed Envelope & 3D Flippable Card:** Interactive envelope opening animation that reveals a photo front and flips to a personal holiday note + optional video message.
-- **Seasonal Stationery Themes:** Evergreen & Brass, Crimson & Ivory, and Winter Twilight, plus subtle toggleable snowfall.
+- **Wax-Sealed Envelope & Heirloom Card:** Interactive wax-sealed envelope opening animation revealing a champagne-gold framed photo with the personal holiday note and optional video message directly below.
+- **Seasonal Stationery Themes:** Evergreen & Champagne Gold, Crimson & Ivory, and Winter Twilight, plus subtle toggleable snowfall.
 - **Optional Video Message:** Upload an MP4/WebM/MOV video (stored privately in Cloud Storage and streamed with HTTP Range `206` support for mobile scrubbing) or attach an external video URL.
 - **Bot-Safe Read Receipts:** Generate personalized `/c/<slug>?t=<token>` links per recipient. Opens are recorded only when the recipient taps the wax seal (ignoring link-preview unfurlers), alongside optional video-play receipts.
+- **Gmail Mail Merge Integration:** Export a Gmail/Google Sheets-ready CSV (`First Name`, `Email`, `Card Link`), copy a ready-to-paste `@First Name` / `@Card Link` Gmail merge template or free Apps Script for personal `@gmail.com` accounts, or click **Gmail** next to any recipient for a pre-filled draft.
 - **Shared Guestbook & Moderation:** HTMX-powered commenting right below the opened card, pre-filling recipient names from personalized links, with one-click moderation in `/admin`.
 
 ## Local Development

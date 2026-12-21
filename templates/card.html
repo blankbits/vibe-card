@@ -65,91 +65,63 @@
     <p class="envelope-hint">Tap the wax seal to open your card</p>
   </section>
 
-  <!-- Stage 2: Opened 3D Flippable Stationery Card -->
+  <!-- Stage 2: Opened Single-Sheet Heirloom Stationery Card -->
   <section class="opened-stage hidden" id="opened-stage" aria-label="Opened holiday card">
-    <div class="card-stage-controls">
-      <span class="greeting-salutation">
-        {% if recipient %}
-          Dear {{ recipient.name }} &middot;
+    <article class="stationery-sheet" id="stationery-card">
+      <div class="stationery-inner-frame">
+        <div class="card-photo-wrap">
+          <img src="{{ card.resolved_photo_src() }}" alt="{{ card.title }}" class="card-photo" />
+          {% if card.has_video() %}
+            <a href="#video-greeting" class="media-badge">Video Greeting Below &darr;</a>
+          {% endif %}
+        </div>
+
+        <header class="card-title-block">
+          <p class="card-subtitle">{{ card.subtitle }}</p>
+          <h2 class="card-title">{{ card.title }}</h2>
+          <div class="gold-ornament" aria-hidden="true">
+            <span class="gold-rule"></span>
+            <span class="gold-star">&#10022;</span>
+            <span class="gold-rule"></span>
+          </div>
+        </header>
+
+        <section class="card-message-section" aria-label="Personal holiday message">
+          {% if recipient %}
+            <p class="card-salutation">Dear {{ recipient.name }},</p>
+          {% endif %}
+          <div class="card-letter-body">
+            {% for paragraph in card.message.split('\n') %}
+              {% if paragraph.strip() %}
+                <p>{{ paragraph }}</p>
+              {% endif %}
+            {% endfor %}
+          </div>
+        </section>
+
+        {% if card.has_video() %}
+        <section class="card-video-frame" id="video-greeting" aria-label="Video holiday greeting">
+          <p class="video-caption">A Short Video Hello</p>
+          <video
+            id="card-video-player"
+            class="card-video"
+            controls
+            playsinline
+            preload="metadata"
+            poster="{{ card.resolved_photo_src() }}"
+          >
+            <source src="{{ card.resolved_video_src() }}" />
+            Your browser does not support embedded video playback.
+          </video>
+        </section>
         {% endif %}
-        {{ card.subtitle }}
-      </span>
-      <div class="flip-tabs" role="tablist" aria-label="Card sides">
-        <button type="button" id="tab-front" class="flip-tab active" role="tab" aria-selected="true">Front Photo</button>
-        <button type="button" id="tab-back" class="flip-tab" role="tab" aria-selected="false">
-          Note{% if card.has_video() %} &amp; Video{% endif %}
-        </button>
+
+        <footer class="card-signature-footer">
+          <p class="signature-lead">{{ card.signature }}</p>
+          <p class="signature-name">{{ card.sender_name }}</p>
+        </footer>
       </div>
-    </div>
-
-    <div class="card-3d-viewport">
-      <div class="stationery-card" id="stationery-card">
-        <!-- FRONT FACE -->
-        <article class="card-face card-front">
-          <div class="card-photo-wrap">
-            <img src="{{ card.resolved_photo_src() }}" alt="{{ card.title }}" class="card-photo" />
-            {% if card.has_video() %}
-              <span class="media-badge">Includes Video Greeting</span>
-            {% endif %}
-          </div>
-          <div class="card-front-footer">
-            <p class="card-subtitle">{{ card.subtitle }}</p>
-            <h2 class="card-title">{{ card.title }}</h2>
-            <p class="card-sender-line">{{ card.sender_name }}</p>
-            <button type="button" id="flip-to-back-btn" class="card-flip-cta">
-              Read Personal Note{% if card.has_video() %} &amp; Watch Video{% endif %} &rarr;
-            </button>
-          </div>
-        </article>
-
-        <!-- BACK FACE -->
-        <article class="card-face card-back">
-          <div class="card-back-inner">
-            <div class="card-back-header">
-              <p class="card-subtitle">{{ card.subtitle }}</p>
-              <h2 class="card-back-title">
-                {% if recipient %}Dear {{ recipient.name }},{% else %}{{ card.title }}{% endif %}
-              </h2>
-            </div>
-
-            <div class="card-letter-body">
-              {% for paragraph in card.message.split('\n') %}
-                {% if paragraph.strip() %}
-                  <p>{{ paragraph }}</p>
-                {% endif %}
-              {% endfor %}
-            </div>
-
-            {% if card.has_video() %}
-            <div class="card-video-frame">
-              <p class="video-caption">A short video hello</p>
-              <video
-                id="card-video-player"
-                class="card-video"
-                controls
-                playsinline
-                preload="metadata"
-                poster="{{ card.resolved_photo_src() }}"
-              >
-                <source src="{{ card.resolved_video_src() }}" />
-                Your browser does not support embedded video playback.
-              </video>
-            </div>
-            {% endif %}
-
-            <div class="card-back-footer">
-              <div class="signature-block">
-                <p class="signature-lead">{{ card.signature }}</p>
-                <p class="signature-name">{{ card.sender_name }}</p>
-              </div>
-              <button type="button" id="flip-to-front-btn" class="card-flip-cta secondary-flip">
-                &larr; View Front Photo
-              </button>
-            </div>
-          </div>
-        </article>
-      </div>
-    </div>
+    </article>
 
     {% if card.comments_enabled %}
     <section class="guestbook-section" id="guestbook" aria-labelledby="guestbook-heading">

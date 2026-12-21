@@ -102,7 +102,7 @@
         </div>
 
         <div class="field-row">
-          <label for="card-message">Personal Holiday Note</label>
+          <label for="card-message">Personal Holiday Note (shown directly below the photo)</label>
           <textarea id="card-message" name="message" rows="6" required placeholder="Write your message for friends and family...">{{ '' if creating_new else active_card.message }}</textarea>
         </div>
 
@@ -179,14 +179,14 @@
       </form>
     </section>
 
-    <!-- Right Column: Recipients, Read Receipts & Guestbook Moderation -->
+    <!-- Right Column: Recipients, Gmail Mail Merge, Read Receipts & Guestbook Moderation -->
     <div class="admin-right-col">
       {% if active_card and not creating_new %}
       <section class="admin-panel">
         <div class="panel-header">
           <div>
             <p class="admin-eyebrow">Personalized Links &amp; Read Receipts</p>
-            <h2 class="panel-title">Recipients</h2>
+            <h2 class="panel-title">Recipients &amp; Gmail Send</h2>
           </div>
           <button
             type="button"
@@ -197,15 +197,61 @@
           </button>
         </div>
 
+        <!-- Gmail Mail Merge Toolkit -->
+        <div class="mail-merge-box" id="gmail-mail-merge">
+          <div class="mail-merge-header">
+            <h3 class="mail-merge-title">Gmail Mail Merge</h3>
+          </div>
+          <p class="mail-merge-copy">
+            Export your recipient list with personalized tracked links (<code>First Name</code>, <code>Email</code>, <code>Card Link</code>) ready for Google Sheets + Gmail Mail Merge, or click <strong>Gmail</strong> beside any person below to open a pre-filled draft.
+          </p>
+          <div class="mail-merge-actions">
+            <a
+              href="/admin/cards/{{ active_card.slug }}/recipients.csv"
+              id="export-gmail-csv-btn"
+              class="admin-btn-gold"
+            >
+              Download Gmail Merge CSV
+            </a>
+            <button
+              type="button"
+              id="copy-merge-template-btn"
+              class="admin-btn-outline copy-target-btn"
+              data-copy-target="gmail-merge-template-code"
+            >
+              Copy Gmail Template
+            </button>
+            <button
+              type="button"
+              id="copy-apps-script-btn"
+              class="admin-btn-outline copy-target-btn"
+              data-copy-target="apps-script-code"
+            >
+              Copy Free Apps Script
+            </button>
+          </div>
+
+          <details class="merge-details">
+            <summary>How to mail-merge in Gmail (Workspace or free @gmail.com)</summary>
+            <ol class="merge-steps">
+              <li><strong>Download the CSV</strong> above and import it into a new Google Sheet (<em>File &rarr; Import</em>).</li>
+              <li><strong>Google Workspace Gmail:</strong> Click <em>Compose</em> &rarr; enable the <em>Mail Merge</em> icon in the <em>To</em> field &rarr; <em>Add from a spreadsheet</em> &rarr; select your Sheet, then paste the template below (<code>@First Name</code> and <code>@Card Link</code> fill automatically).</li>
+              <li><strong>Free personal @gmail.com:</strong> In your imported Google Sheet, open <em>Extensions &rarr; Apps Script</em>, paste the Apps Script below, and run <code>sendHolidayCards</code>. It creates Gmail drafts first by default (<code>DRY_RUN_CREATE_DRAFTS = true</code>) so you can review before sending.</li>
+            </ol>
+            <pre id="gmail-merge-template-code" class="merge-code">{{ gmail_merge_template }}</pre>
+            <pre id="apps-script-code" class="merge-code">{{ apps_script_snippet }}</pre>
+          </details>
+        </div>
+
         <form action="/admin/cards/{{ active_card.slug }}/recipients" method="post" class="admin-form compact-form">
           <div class="field-row">
-            <label for="recipient-lines">Add Recipients (one per line: <code>Name</code> or <code>Name &lt;email&gt;</code>)</label>
+            <label for="recipient-lines">Add Recipients (one per line: <code>Name &lt;email&gt;</code>, <code>Name, email</code>, or paste a CSV)</label>
             <textarea
               id="recipient-lines"
               name="recipient_lines"
               rows="3"
               required
-              placeholder="Mom &amp; Dad &lt;parents@example.com&gt;&#10;Maya Lin"
+              placeholder="Mom &amp; Dad &lt;parents@example.com&gt;&#10;Maya Lin, maya@example.com"
             ></textarea>
           </div>
           <button type="submit" id="add-recipients-btn" class="admin-btn-dark">Generate Personal Links</button>
@@ -221,8 +267,8 @@
               </tr>
             </thead>
             <tbody>
-              {% for r in recipients %}
-                {% set personal_url = base_url ~ '/c/' ~ active_card.slug ~ '?t=' ~ r.token %}
+              {% for row in recipient_rows %}
+                {% set r = row.recipient %}
                 <tr>
                   <td>
                     <div class="rec-name">{{ r.name }}</div>
@@ -240,7 +286,8 @@
                     {% endif %}
                   </td>
                   <td class="rec-actions">
-                    <button type="button" class="mini-btn copy-link-btn" data-copy-url="{{ personal_url }}">Copy Link</button>
+                    <a href="{{ row.gmail_url }}" target="_blank" rel="noopener" class="mini-btn gmail-mini-btn" title="Compose personalized email in Gmail">Gmail &nearr;</a>
+                    <button type="button" class="mini-btn copy-link-btn" data-copy-url="{{ row.personal_url }}">Copy Link</button>
                     <a href="/c/{{ active_card.slug }}?t={{ r.token }}" target="_blank" rel="noopener" class="mini-btn">Open</a>
                     <form action="/admin/cards/{{ active_card.slug }}/recipients/{{ r.id }}/delete" method="post" class="inline-form">
                       <button type="submit" class="mini-btn danger-btn" aria-label="Remove {{ r.name }}">&times;</button>
@@ -249,7 +296,7 @@
                 </tr>
               {% else %}
                 <tr>
-                  <td colspan="3" class="empty-cell">Add recipients above to generate tracked holiday links.</td>
+                  <td colspan="3" class="empty-cell">Add recipients above to generate tracked links and Gmail mail merge rows.</td>
                 </tr>
               {% endfor %}
             </tbody>
@@ -288,7 +335,7 @@
       <section class="admin-panel">
         <p class="admin-eyebrow">Next Step</p>
         <h2 class="panel-title">Save your card first</h2>
-        <p class="admin-subtext">Once you create the card on the left, you can add recipients, copy personalized tracked links, and watch read receipts roll in here.</p>
+        <p class="admin-subtext">Once you create the card on the left, you can add recipients, export a Gmail Mail Merge CSV, send via Gmail, and watch read receipts roll in here.</p>
       </section>
       {% endif %}
     </div>
