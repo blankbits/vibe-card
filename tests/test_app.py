@@ -69,6 +69,7 @@ def test_home_seeds_demo_card_and_has_snowflake_no_vibe_card_branding(client: Te
 
 def test_card_shows_message_directly_below_photo_without_flip(client: TestClient) -> None:
     client.get("/")
+    login_admin(client)
     page = client.get("/c/winter-2026")
     assert page.status_code == 200
     assert "card-photo" in page.text
@@ -76,6 +77,7 @@ def test_card_shows_message_directly_below_photo_without_flip(client: TestClient
     assert page.text.index("card-photo") < page.text.index("card-message-section")
     assert "flip-to-back-btn" not in page.text
     assert "tab-back" not in page.text
+    assert "Edit in Studio" not in page.text
 
 
 def test_admin_auth_protects_dashboard_and_csv(client: TestClient) -> None:
