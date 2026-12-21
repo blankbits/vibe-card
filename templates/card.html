@@ -75,14 +75,14 @@
       <div class="stationery-inner-frame">
         <div class="card-photo-wrap">
           <img src="{{ card.resolved_photo_src() }}" alt="{{ card.title }}" class="card-photo" />
-          {% if card.has_video() %}
-            <a href="#video-greeting" class="media-badge">Video Greeting Below &darr;</a>
-          {% endif %}
         </div>
 
         <header class="card-title-block">
           <p class="card-subtitle">{{ card.subtitle }}</p>
           <h2 class="card-title">{{ card.title }}</h2>
+          {% if card.has_video() %}
+            <a href="#video-greeting" class="media-badge">Video Greeting Below &darr;</a>
+          {% endif %}
           <div class="gold-ornament" aria-hidden="true">
             <span class="gold-rule"></span>
             <span class="gold-star">&#10022;</span>
