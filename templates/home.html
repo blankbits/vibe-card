@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+
+{% block title %}{{ featured.title }} — Vibe Card{% endblock %}
+{% block body_class %}page-card theme-{{ featured.theme }}{% endblock %}
+
+{% block content %}
+<canvas id="snow-canvas" class="snow-canvas" aria-hidden="true"></canvas>
+
+<header class="card-topbar">
+  <a href="/" class="brand-mark">Vibe Card</a>
+  <nav class="topbar-actions" aria-label="Primary">
+    <button type="button" id="toggle-snow-btn" class="ghost-btn" aria-pressed="false">Pause Snow</button>
+    <a href="/admin" class="ghost-btn">{% if is_admin %}Sender Studio{% else %}Sender Login{% endif %}</a>
+  </nav>
+</header>
+
+<main class="home-shell">
+  <section class="home-hero">
+    <div class="home-card-preview">
+      <div class="paper-frame">
+        <img src="{{ featured.resolved_photo_src() }}" alt="{{ featured.title }}" class="home-preview-img" />
+      </div>
+    </div>
+    <div class="home-copy">
+      <p class="eyebrow">{{ featured.subtitle }}</p>
+      <h1 class="display-title">{{ featured.title }}</h1>
+      <p class="lead-text">
+        A personal holiday card from <strong>{{ featured.sender_name }}</strong>. Open the wax-sealed envelope to read this year's note{% if featured.has_video() %}, watch a short video greeting,{% endif %} and sign the family &amp; friends guestbook.
+      </p>
+      <div class="home-cta-row">
+        <a href="/c/{{ featured.slug }}" id="open-featured-card" class="primary-btn">Open Holiday Card</a>
+        <a href="/admin" class="secondary-btn">Manage Cards &amp; Receipts</a>
+      </div>
+      {% if cards|length > 1 %}
+      <div class="archive-links">
+        <span class="archive-label">More cards:</span>
+        {% for c in cards %}
+          <a href="/c/{{ c.slug }}" class="archive-pill">{{ c.title }} ({{ c.subtitle }})</a>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </div>
+  </section>
+</main>
+{% endblock %}

@@ -1,0 +1,66 @@
+<div id="guestbook-container" class="guestbook-card">
+  <div class="guestbook-header">
+    <div>
+      <p class="guestbook-eyebrow">Guestbook</p>
+      <h3 id="guestbook-heading" class="guestbook-title">Leave a Holiday Note</h3>
+    </div>
+    <span class="guestbook-count">{{ comments|length }} note{% if comments|length != 1 %}s{% endif %}</span>
+  </div>
+
+  {% if comment_error %}
+    <div class="form-alert form-alert-error" role="alert">{{ comment_error }}</div>
+  {% elif comment_posted %}
+    <div class="form-alert form-alert-success" role="status">Your note has been added to the guestbook.</div>
+  {% endif %}
+
+  <form
+    action="/c/{{ card.slug }}/comments"
+    method="post"
+    hx-post="/c/{{ card.slug }}/comments"
+    hx-target="#guestbook-container"
+    hx-swap="outerHTML"
+    class="guestbook-form"
+  >
+    <input type="hidden" name="token" value="{{ recipient_token }}" />
+    <div class="field-row">
+      <label for="comment-author">Your Name</label>
+      <input
+        id="comment-author"
+        name="author_name"
+        type="text"
+        required
+        maxlength="80"
+        placeholder="e.g. Uncle Sam &amp; Maya"
+        value="{{ recipient.name if recipient else '' }}"
+      />
+    </div>
+    <div class="field-row">
+      <label for="comment-body">Message</label>
+      <textarea
+        id="comment-body"
+        name="body"
+        rows="3"
+        required
+        maxlength="1000"
+        placeholder="Write a warm note back..."
+      ></textarea>
+    </div>
+    <button type="submit" id="submit-comment-btn" class="primary-btn">Post Note</button>
+  </form>
+
+  <div class="comment-list">
+    {% if comments %}
+      {% for comment in comments %}
+        <article class="comment-item">
+          <div class="comment-meta">
+            <strong class="comment-author">{{ comment.author_name }}</strong>
+            <time class="comment-time">{{ comment.created_at | fmt_ts }}</time>
+          </div>
+          <p class="comment-body">{{ comment.body }}</p>
+        </article>
+      {% endfor %}
+    {% else %}
+      <p class="empty-state">Be the first to sign the holiday guestbook.</p>
+    {% endif %}
+  </div>
+</div>

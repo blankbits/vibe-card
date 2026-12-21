@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+
+{% block title %}Sender Login — Vibe Card{% endblock %}
+{% block body_class %}page-admin{% endblock %}
+
+{% block content %}
+<main class="login-shell">
+  <section class="login-card">
+    <a href="/" class="admin-back-link">&larr; Back to Holiday Card</a>
+    <p class="admin-eyebrow">Vibe Card Studio</p>
+    <h1 class="admin-heading">Sender Sign In</h1>
+    <p class="admin-subtext">Enter your sender passphrase to edit cards, upload media, generate personal links, and view read receipts.</p>
+
+    {% if not configured %}
+      <div class="form-alert form-alert-error" role="alert">
+        <code>ADMIN_PASSWORD</code> is not configured on this service yet.
+      </div>
+    {% endif %}
+
+    {% if error %}
+      <div class="form-alert form-alert-error" role="alert">{{ error }}</div>
+    {% endif %}
+
+    <form action="/admin/login" method="post" class="admin-form">
+      <div class="field-row">
+        <label for="admin-password">Passphrase</label>
+        <input id="admin-password" name="password" type="password" required autofocus placeholder="Enter sender passphrase" />
+      </div>
+      <button type="submit" id="admin-login-btn" class="primary-btn full-width">Open Sender Studio</button>
+    </form>
+  </section>
+</main>
+{% endblock %}
