@@ -4,10 +4,23 @@ import json
 import secrets
 import threading
 from pathlib import Path
-from typing import Iterable, List, Optional, Protocol, Tuple
+from typing import Iterable, List, Optional, Protocol, Tuple, Union
 
 from app.config import Settings
 from app.models import Card, Comment, Recipient, utc_now_iso
+
+RecipientEntry = Union[Tuple[str, str], Tuple[str, str, str]]
+
+
+def _unpack_entry(entry: RecipientEntry) -> Tuple[str, str, str]:
+    if len(entry) == 3:
+        name, email, to_line = entry
+    else:
+        name, email = entry
+        to_line = ""
+    clean_name = name.strip()
+    clean_to = to_line.strip() or clean_name
+    return clean_name, email.strip(), clean_to
 
 
 class DataStore(Protocol):
@@ -19,7 +32,7 @@ class DataStore(Protocol):
     def list_recipients(self, card_slug: str) -> List[Recipient]: ...
     def get_recipient_by_token(self, card_slug: str, token: str) -> Optional[Recipient]: ...
     def add_recipients(
-        self, card_slug: str, entries: Iterable[Tuple[str, str]]
+        self, card_slug: str, entries: Iterable[RecipientEntry]
     ) -> List[Recipient]: ...
     def delete_recipient(self, card_slug: str, recipient_id: str) -> None: ...
     def record_receipt(
@@ -107,21 +120,22 @@ class LocalJsonStore:
             return None
 
     def add_recipients(
-        self, card_slug: str, entries: Iterable[Tuple[str, str]]
+        self, card_slug: str, entries: Iterable[RecipientEntry]
     ) -> List[Recipient]:
         created: List[Recipient] = []
         with self._lock:
             data = self._load()
             bucket = data["recipients"].setdefault(card_slug, {})
-            for name, email in entries:
-                clean_name = name.strip()
-                if not clean_name:
+            for entry in entries:
+                clean_name, clean_email, clean_to = _unpack_entry(entry)
+                if not clean_name and not clean_to:
                     continue
                 rec = Recipient(
                     id=secrets.token_hex(8),
                     card_slug=card_slug,
-                    name=clean_name[:80],
-                    email=email.strip()[:120],
+                    name=(clean_name or clean_to)[:80],
+                    email=clean_email[:120],
+                    to_line=clean_to[:120],
                     token=secrets.token_urlsafe(12),
                 )
                 bucket[rec.id] = rec.model_dump()
@@ -253,20 +267,21 @@ class FirestoreStore:
         return None
 
     def add_recipients(
-        self, card_slug: str, entries: Iterable[Tuple[str, str]]
+        self, card_slug: str, entries: Iterable[RecipientEntry]
     ) -> List[Recipient]:
         created: List[Recipient] = []
         batch = self._client.batch()
         col = self._recipients(card_slug)
-        for name, email in entries:
-            clean_name = name.strip()
-            if not clean_name:
+        for entry in entries:
+            clean_name, clean_email, clean_to = _unpack_entry(entry)
+            if not clean_name and not clean_to:
                 continue
             rec = Recipient(
                 id=secrets.token_hex(8),
                 card_slug=card_slug,
-                name=clean_name[:80],
-                email=email.strip()[:120],
+                name=(clean_name or clean_to)[:80],
+                email=clean_email[:120],
+                to_line=clean_to[:120],
                 token=secrets.token_urlsafe(12),
             )
             batch.set(col.document(rec.id), rec.model_dump())

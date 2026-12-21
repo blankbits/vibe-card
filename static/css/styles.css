@@ -115,12 +115,29 @@ body.page-card {
 }
 
 .brand-mark {
-  font-family: var(--font-serif);
-  font-size: 1.55rem;
-  font-weight: 500;
-  letter-spacing: 0.05em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid rgba(231, 211, 163, 0.36);
+  background: rgba(201, 166, 92, 0.08);
   color: var(--gold-light);
   text-decoration: none;
+  transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+}
+
+.brand-mark:hover {
+  background: rgba(201, 166, 92, 0.18);
+  border-color: var(--gold-light);
+  transform: rotate(15deg);
+}
+
+.brand-snowflake {
+  width: 24px;
+  height: 24px;
+  display: block;
 }
 
 .topbar-actions {
@@ -498,15 +515,15 @@ body.page-card {
   color: #fff8e7;
 }
 
-.wax-monogram {
-  font-family: var(--font-serif);
-  font-size: 1.5rem;
-  line-height: 1;
-  font-weight: 600;
+.wax-snowflake {
+  width: 30px;
+  height: 30px;
+  display: block;
+  filter: drop-shadow(0 1px 1px rgba(55, 38, 12, 0.45));
 }
 
 .wax-label {
-  font-size: 0.58rem;
+  font-size: 0.56rem;
   letter-spacing: 0.18em;
   text-transform: uppercase;
   opacity: 0.94;
@@ -977,11 +994,30 @@ body.page-admin {
 }
 
 .admin-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
   font-family: var(--font-serif);
   font-size: 1.5rem;
   font-weight: 600;
   color: var(--admin-ink);
   text-decoration: none;
+}
+
+.admin-snowflake {
+  width: 24px;
+  height: 24px;
+  color: var(--gold-deep);
+  display: block;
+}
+
+.login-emblem {
+  margin-bottom: 10px;
+}
+
+.login-emblem .admin-snowflake {
+  width: 32px;
+  height: 32px;
 }
 
 .storage-pill {
@@ -1276,6 +1312,58 @@ body.page-admin {
   color: var(--admin-muted);
 }
 
+.cc-form {
+  margin-bottom: 14px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--gold-hairline-soft);
+}
+
+.cc-input-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.cc-input-row input[type="text"] {
+  flex: 1;
+}
+
+.cc-pill-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.cc-pill {
+  font-size: 0.74rem;
+  font-weight: 500;
+  background: #f5ecda;
+  color: #654d1b;
+  border: 1px solid var(--gold-hairline);
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+
+.label-with-action {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sample-csv-link {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--gold-deep);
+  text-decoration: none;
+}
+
+.sample-csv-link:hover {
+  text-decoration: underline;
+}
+
 .mail-merge-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1344,6 +1432,12 @@ body.page-admin {
 
 .rec-name {
   font-weight: 600;
+}
+
+.rec-to {
+  font-size: 0.8rem;
+  color: #5c491d;
+  margin-top: 2px;
 }
 
 .rec-email,

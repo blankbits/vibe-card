@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 from datetime import datetime, timezone
-from typing import Literal, Optional
+from typing import List, Literal, Optional
 
 from pydantic import BaseModel, Field
 
@@ -44,6 +44,11 @@ def safe_external_url(url: str | None) -> str | None:
     return None
 
 
+def strip_salutation_prefix(value: str) -> str:
+    cleaned = re.sub(r"^(?:dear|to)\s+", "", value.strip(), flags=re.IGNORECASE)
+    return cleaned.rstrip(",!:").strip()
+
+
 class Card(BaseModel):
     slug: str
     title: str
@@ -57,6 +62,7 @@ class Card(BaseModel):
     video_key: Optional[str] = None
     video_external_url: Optional[str] = None
     comments_enabled: bool = True
+    cc_emails: List[str] = Field(default_factory=list)
     created_at: str = Field(default_factory=utc_now_iso)
     updated_at: str = Field(default_factory=utc_now_iso)
 
@@ -73,12 +79,16 @@ class Card(BaseModel):
     def has_video(self) -> bool:
         return bool(self.resolved_video_src())
 
+    def cc_csv_value(self) -> str:
+        return ", ".join(self.cc_emails)
+
 
 class Recipient(BaseModel):
     id: str
     card_slug: str
     name: str
     email: str = ""
+    to_line: str = ""
     token: str
     created_at: str = Field(default_factory=utc_now_iso)
     first_opened_at: Optional[str] = None
@@ -86,6 +96,23 @@ class Recipient(BaseModel):
     open_count: int = 0
     video_watched_at: Optional[str] = None
     video_watch_count: int = 0
+
+    def display_to(self) -> str:
+        return (self.to_line or self.name).strip()
+
+    def envelope_label(self) -> str:
+        raw = self.display_to()
+        cleaned = strip_salutation_prefix(raw)
+        return cleaned or self.name
+
+    def card_salutation(self) -> str:
+        raw = self.display_to()
+        if not raw:
+            return ""
+        lower = raw.lower()
+        if lower.startswith(("dear ", "to ", "hi ", "hello ", "happy ", "merry ")):
+            return raw if raw.endswith((",", "!", ":")) else f"{raw},"
+        return f"Dear {raw},"
 
 
 class Comment(BaseModel):

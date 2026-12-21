@@ -1,13 +1,13 @@
-# Vibe Card
+# Online Holiday Cards
 
-Personal animated online holiday cards (Paperless Post style) built with **Python (FastAPI + Jinja2 + HTMX)** and hosted on **Google Cloud Run + Firestore + Cloud Storage**.
+Personal animated online holiday cards built with **Python (FastAPI + Jinja2 + HTMX)** and hosted on **Google Cloud Run + Firestore + Cloud Storage**.
 
 ## Features
-- **Wax-Sealed Envelope & Heirloom Card:** Interactive wax-sealed envelope opening animation revealing a champagne-gold framed photo with the personal holiday note and optional video message directly below.
+- **Snowflake Wax-Sealed Envelope & Heirloom Card:** Interactive wax-sealed envelope opening animation revealing a champagne-gold framed photo with the personal holiday note and optional video message directly below.
 - **Seasonal Stationery Themes:** Evergreen & Champagne Gold, Crimson & Ivory, and Winter Twilight, plus subtle toggleable snowfall.
 - **Optional Video Message:** Upload an MP4/WebM/MOV video (stored privately in Cloud Storage and streamed with HTTP Range `206` support for mobile scrubbing) or attach an external video URL.
-- **Bot-Safe Read Receipts:** Generate personalized `/c/<slug>?t=<token>` links per recipient. Opens are recorded only when the recipient taps the wax seal (ignoring link-preview unfurlers), alongside optional video-play receipts.
-- **Gmail Mail Merge Integration:** Export a Gmail/Google Sheets-ready CSV (`First Name`, `Email`, `Card Link`), copy a ready-to-paste `@First Name` / `@Card Link` Gmail merge template or free Apps Script for personal `@gmail.com` accounts, or click **Gmail** next to any recipient for a pre-filled draft.
+- **Bot-Safe Read Receipts & CSV `To` Greetings:** Upload or paste a recipient CSV with a `To` column (e.g. `Name,To,Email` or `To,Email`) to personalize each card's greeting and generate tracked `/c/<slug>?t=<token>` links.
+- **Gmail Mail Merge Integration & Shared CCs:** Configure a shared list of CC email addresses attached to every outgoing email, export a Gmail/Google Sheets-ready CSV (`To`, `Email`, `CC`, `Card Link`), copy a `@To` / `@Card Link` Gmail merge template or free Apps Script for personal `@gmail.com` accounts, or click **Gmail** next to any recipient for a pre-filled draft.
 - **Shared Guestbook & Moderation:** HTMX-powered commenting right below the opened card, pre-filling recipient names from personalized links, with one-click moderation in `/admin`.
 
 ## Local Development

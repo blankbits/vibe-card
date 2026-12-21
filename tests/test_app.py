@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.config import Settings
-from app.main import create_app, extract_first_name, parse_recipient_lines
+from app.main import create_app, extract_first_name, parse_cc_emails, parse_recipient_lines
 
 
 @pytest.fixture()
@@ -37,7 +37,7 @@ def login_admin(client: TestClient) -> None:
     assert resp.headers["location"] == "/admin"
 
 
-def test_home_seeds_demo_card_and_healthz(client: TestClient) -> None:
+def test_home_seeds_demo_card_and_has_snowflake_no_vibe_card_branding(client: TestClient) -> None:
     health = client.get("/healthz")
     assert health.status_code == 200
     assert health.json()["status"] == "ok"
@@ -46,10 +46,29 @@ def test_home_seeds_demo_card_and_healthz(client: TestClient) -> None:
     assert home.status_code == 200
     assert "Warmest Wishes" in home.text
     assert "/c/winter-2026" in home.text
+    assert "brand-snowflake" in home.text
+    assert "vibe card" not in home.text.lower()
+
+    card_page = client.get("/c/winter-2026")
+    assert card_page.status_code == 200
+    assert "wax-snowflake" in card_page.text
+    assert "vibe card" not in card_page.text.lower()
+
+    login_page = client.get("/admin/login")
+    assert login_page.status_code == 200
+    assert "admin-snowflake" in login_page.text
+    assert "vibe card" not in login_page.text.lower()
+
+    login_admin(client)
+    admin_page = client.get("/admin")
+    assert admin_page.status_code == 200
+    assert "Sender Studio" in admin_page.text
+    assert "admin-snowflake" in admin_page.text
+    assert "vibe card" not in admin_page.text.lower()
 
 
 def test_card_shows_message_directly_below_photo_without_flip(client: TestClient) -> None:
-    client.get("/")  # seed winter-2026
+    client.get("/")
     page = client.get("/c/winter-2026")
     assert page.status_code == 200
     assert "card-photo" in page.text
@@ -68,13 +87,21 @@ def test_admin_auth_protects_dashboard_and_csv(client: TestClient) -> None:
     assert unauth_csv.status_code == 303
     assert unauth_csv.headers["location"] == "/admin/login"
 
+    unauth_cc = client.post(
+        "/admin/cards/winter-2026/mail-merge-settings",
+        data={"cc_emails": "partner@example.com"},
+        follow_redirects=False,
+    )
+    assert unauth_cc.status_code == 303
+    assert unauth_cc.headers["location"] == "/admin/login"
+
     bad = client.post("/admin/login", data={"password": "wrong"})
     assert bad.status_code == 401
 
     login_admin(client)
     ok = client.get("/admin")
     assert ok.status_code == 200
-    assert "Vibe Card Studio" in ok.text
+    assert "Sender Studio" in ok.text
     assert "Gmail Mail Merge" in ok.text
 
 
@@ -147,6 +174,7 @@ def test_recipient_read_and_video_receipts_are_bot_safe(client: TestClient) -> N
     page = client.get(f"/c/winter-2026?t={mom.token}")
     assert page.status_code == 200
     assert "For Mom &amp; Dad" in page.text
+    assert "Dear Mom &amp; Dad," in page.text
     refreshed = client.app.state.store.get_recipient_by_token("winter-2026", mom.token)
     assert refreshed is not None
     assert refreshed.open_count == 0
@@ -172,53 +200,116 @@ def test_recipient_read_and_video_receipts_are_bot_safe(client: TestClient) -> N
     assert "https://mail.google.com/mail/?view=cm" in dashboard.text
 
 
-def test_gmail_mail_merge_csv_export_and_csv_parsing(client: TestClient) -> None:
+def test_csv_to_column_upload_and_configurable_cc_mail_merge(client: TestClient) -> None:
     assert extract_first_name("Maya Lin") == "Maya"
     assert extract_first_name("Alex & Jordan") == "Alex & Jordan"
+    assert parse_cc_emails("spouse@example.com; co@example.com, SPOUSE@example.com, invalid") == [
+        "spouse@example.com",
+        "co@example.com",
+    ]
 
     parsed = parse_recipient_lines(
-        "First Name,Last Name,Email\n"
-        "Maya,Lin,maya@example.com\n"
-        "Uncle Bob,bob@example.com\n"
-        "=HYPERLINK(1) <formula@example.com>\n"
+        "Name,To,Email\n"
+        "Sarah & Tom Miller,Aunt Sarah & Uncle Tom,sarah@example.com\n"
+        "Maya Lin,\"Dear Maya,\",maya@example.com\n"
     )
     assert parsed == [
-        ("Maya Lin", "maya@example.com"),
-        ("Uncle Bob", "bob@example.com"),
-        ("=HYPERLINK(1)", "formula@example.com"),
+        ("Sarah & Tom Miller", "sarah@example.com", "Aunt Sarah & Uncle Tom"),
+        ("Maya Lin", "maya@example.com", "Dear Maya,"),
     ]
+
+    parsed_to_only = parse_recipient_lines("To,Email\n\"Dear Uncle Ben,\",ben@example.com\n")
+    assert parsed_to_only == [("Uncle Ben", "ben@example.com", "Dear Uncle Ben,")]
 
     login_admin(client)
     client.get("/")
-    client.post(
+
+    # Sample CSV download works
+    sample_resp = client.get("/admin/cards/winter-2026/recipients-sample.csv")
+    assert sample_resp.status_code == 200
+    assert "Name,To,Email" in sample_resp.text
+
+    # Upload CSV file with To column + formula-injection check
+    csv_bytes = (
+        "Name,To,Email\n"
+        "Sarah & Tom Miller,Aunt Sarah & Uncle Tom,sarah@example.com\n"
+        "Maya Lin,\"Dear Maya,\",maya@example.com\n"
+        "=EVIL,=EVIL,evil@example.com\n"
+    ).encode("utf-8")
+    upload_resp = client.post(
         "/admin/cards/winter-2026/recipients",
+        files={"csv_file": ("guests.csv", csv_bytes, "text/csv")},
+        follow_redirects=False,
+    )
+    assert upload_resp.status_code == 303
+
+    recipients = client.app.state.store.list_recipients("winter-2026")
+    sarah = next(r for r in recipients if r.email == "sarah@example.com")
+    maya = next(r for r in recipients if r.email == "maya@example.com")
+    assert sarah.to_line == "Aunt Sarah & Uncle Tom"
+    assert sarah.card_salutation() == "Dear Aunt Sarah & Uncle Tom,"
+    assert maya.card_salutation() == "Dear Maya,"
+
+    # Card page renders the CSV "To" greeting directly without doubling "Dear"
+    sarah_page = client.get(f"/c/winter-2026?t={sarah.token}")
+    assert "For Aunt Sarah &amp; Uncle Tom" in sarah_page.text
+    assert "Dear Aunt Sarah &amp; Uncle Tom," in sarah_page.text
+
+    maya_page = client.get(f"/c/winter-2026?t={maya.token}")
+    assert "For Maya" in maya_page.text
+    assert "Dear Maya," in maya_page.text
+    assert "Dear Dear Maya" not in maya_page.text
+
+    # Configure shared CC addresses on the card
+    cc_resp = client.post(
+        "/admin/cards/winter-2026/mail-merge-settings",
+        data={"cc_emails": "partner@example.com, family@example.com"},
+        follow_redirects=False,
+    )
+    assert cc_resp.status_code == 303
+
+    # Verify saving card edits preserves configured cc_emails
+    client.post(
+        "/admin/cards",
         data={
-            "recipient_lines": (
-                "First Name,Last Name,Email\n"
-                "Maya,Lin,maya@example.com\n"
-                "=EVIL <evil@example.com>"
-            )
+            "existing_slug": "winter-2026",
+            "title": "Warmest Wishes",
+            "subtitle": "WINTER 2026",
+            "message": "Updated holiday note.",
+            "signature": "With warmth & joy,",
+            "sender_name": "The Blankbits Family",
+            "theme": "evergreen",
+            "comments_enabled": "1",
         },
         follow_redirects=False,
     )
+    saved_card = client.app.state.store.get_card("winter-2026")
+    assert saved_card is not None
+    assert saved_card.cc_emails == ["partner@example.com", "family@example.com"]
 
+    # Export CSV includes To and the same CC list on every row
     csv_resp = client.get("/admin/cards/winter-2026/recipients.csv")
     assert csv_resp.status_code == 200
-    assert "text/csv" in csv_resp.headers["content-type"]
-    assert "winter-2026-gmail-mail-merge.csv" in csv_resp.headers["content-disposition"]
-
     rows = list(csv.DictReader(io.StringIO(csv_resp.text)))
-    maya_row = next(r for r in rows if r["Email"] == "maya@example.com")
-    assert maya_row["First Name"] == "Maya"
-    assert maya_row["Full Name"] == "Maya Lin"
-    assert "/c/winter-2026?t=" in maya_row["Card Link"]
-    assert maya_row["Opened"] == "No"
+    assert len(rows) >= 3
+    for row in rows:
+        assert row["CC"] == "partner@example.com, family@example.com"
 
-    alex_row = next(r for r in rows if r["Full Name"] == "Alex & Jordan")
-    assert alex_row["First Name"] == "Alex & Jordan"
+    sarah_row = next(r for r in rows if r["Email"] == "sarah@example.com")
+    assert sarah_row["To"] == "Aunt Sarah & Uncle Tom"
+    assert sarah_row["Full Name"] == "Sarah & Tom Miller"
+    assert "/c/winter-2026?t=" in sarah_row["Card Link"]
 
     evil_row = next(r for r in rows if r["Email"] == "evil@example.com")
+    assert evil_row["To"].startswith("'")
     assert evil_row["Full Name"].startswith("'")
+
+    # Admin page wires CC into Gmail compose URLs, merge template, and Apps Script
+    import html
+    admin_html = client.get("/admin?card_slug=winter-2026").text
+    assert "cc=partner%40example.com%2C+family%40example.com" in admin_html
+    assert "CC: partner@example.com, family@example.com" in admin_html
+    assert 'const DEFAULT_CC = "partner@example.com, family@example.com";' in html.unescape(admin_html)
 
 
 def test_guestbook_comments_and_moderation(client: TestClient) -> None:

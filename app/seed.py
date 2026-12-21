@@ -32,8 +32,8 @@ def ensure_demo_card(store: DataStore) -> Card:
     store.add_recipients(
         DEMO_SLUG,
         [
-            ("Alex & Jordan", "alex@example.com"),
-            ("Grandma Rose", "rose@example.com"),
+            ("Alex & Jordan", "alex@example.com", "Alex & Jordan"),
+            ("Grandma Rose", "rose@example.com", "Grandma Rose"),
         ],
     )
     store.add_comment(
