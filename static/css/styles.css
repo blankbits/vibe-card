@@ -1271,6 +1271,29 @@ body.page-admin {
   word-break: break-all;
 }
 
+.upload-status {
+  margin: 4px 0 0;
+  font-size: 0.82rem;
+  font-weight: 500;
+}
+
+.upload-status.is-uploading {
+  color: var(--gold-deep);
+}
+
+.upload-status.is-success {
+  color: #1c5334;
+}
+
+.upload-status.is-error {
+  color: var(--danger);
+}
+
+.primary-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
 .checkbox-row {
   display: flex;
   align-items: center;

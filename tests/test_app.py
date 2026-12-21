@@ -336,3 +336,73 @@ def test_guestbook_comments_and_moderation(client: TestClient) -> None:
 
     remaining = client.app.state.store.list_comments("winter-2026")
     assert all(c.id != leo_comment.id for c in remaining)
+
+
+def test_immediate_photo_upload_existing_and_draft_cards(client: TestClient) -> None:
+    fake_png = b"\x89PNG\r\n\x1a\n" + b"1234567890" * 12
+
+    # Unauthenticated request rejected
+    unauth = client.post(
+        "/admin/uploads/photo",
+        files={"photo_file": ("pic.png", fake_png, "image/png")},
+    )
+    assert unauth.status_code == 401
+
+    login_admin(client)
+    client.get("/")  # seed winter-2026
+
+    # Invalid file type rejected with 400 JSON error
+    bad_type = client.post(
+        "/admin/uploads/photo",
+        files={"photo_file": ("notes.txt", b"hello", "text/plain")},
+    )
+    assert bad_type.status_code == 400
+    assert bad_type.json()["ok"] is False
+
+    # Existing card: upload immediately saves to media store AND persists photo_key on card
+    up_existing = client.post(
+        "/admin/uploads/photo",
+        data={"card_slug": "winter-2026"},
+        files={"photo_file": ("porch.png", fake_png, "image/png")},
+    )
+    assert up_existing.status_code == 200
+    payload = up_existing.json()
+    assert payload["ok"] is True
+    assert payload["persisted_to_card"] is True
+    assert payload["photo_url"].startswith("/media/cards/winter-2026/photo-")
+
+    card = client.app.state.store.get_card("winter-2026")
+    assert card is not None
+    assert card.photo_key == payload["photo_key"]
+    assert client.get(payload["photo_url"]).content == fake_png
+
+    # New draft card: upload immediately, then submit card form with uploaded_photo_key
+    up_draft = client.post(
+        "/admin/uploads/photo",
+        files={"photo_file": ("snow.png", fake_png, "image/png")},
+    )
+    assert up_draft.status_code == 200
+    draft_payload = up_draft.json()
+    assert draft_payload["ok"] is True
+    assert draft_payload["persisted_to_card"] is False
+
+    create_resp = client.post(
+        "/admin/cards",
+        data={
+            "slug": "ski-trip-2026",
+            "title": "Mountain Wishes",
+            "subtitle": "WINTER 2026",
+            "message": "Happy holidays from the slopes!",
+            "signature": "Cheers,",
+            "sender_name": "Peter",
+            "theme": "winter-sky",
+            "comments_enabled": "1",
+            "uploaded_photo_key": draft_payload["photo_key"],
+        },
+        follow_redirects=False,
+    )
+    assert create_resp.status_code == 303
+    new_card = client.app.state.store.get_card("ski-trip-2026")
+    assert new_card is not None
+    assert new_card.photo_key == draft_payload["photo_key"]
+

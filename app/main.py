@@ -642,6 +642,57 @@ def create_app(
         )
         return RedirectResponse(url=f"/admin?card_slug={quote(slug)}&notice={msg}", status_code=303)
 
+    @application.post("/admin/uploads/photo")
+    async def admin_upload_photo_immediate(
+        request: Request,
+        photo_file: UploadFile = File(...),
+        card_slug: str = Form(default=""),
+    ):
+        if not auth.is_authenticated(request):
+            return JSONResponse({"ok": False, "error": "Authentication required"}, status_code=401)
+        if not photo_file or not photo_file.filename:
+            return JSONResponse({"ok": False, "error": "No photo selected"}, status_code=400)
+
+        raw_photo = await photo_file.read()
+        if not raw_photo:
+            return JSONResponse({"ok": False, "error": "Selected photo file is empty"}, status_code=400)
+        if len(raw_photo) > cfg.max_photo_bytes:
+            return JSONResponse({"ok": False, "error": "Photo exceeds 10 MB limit"}, status_code=400)
+
+        ctype = photo_file.content_type or mimetypes.guess_type(photo_file.filename)[0] or "image/jpeg"
+        if ctype not in ALLOWED_PHOTO_TYPES:
+            return JSONResponse(
+                {"ok": False, "error": "Unsupported photo format (use JPG, PNG, WebP, GIF, or AVIF)"},
+                status_code=400,
+            )
+
+        clean_slug = slugify(card_slug) if card_slug.strip() else "drafts"
+        ext = Path(photo_file.filename).suffix.lower() or ".jpg"
+        if not re.match(r"^\.[a-z0-9]{1,6}$", ext):
+            ext = ".jpg"
+        new_key = f"cards/{clean_slug}/photo-{secrets.token_hex(6)}{ext}"
+        media_store.save(new_key, raw_photo, ctype)
+
+        persisted_to_card = False
+        if card_slug.strip():
+            existing = data_store.get_card(card_slug.strip())
+            if existing:
+                old_key = existing.photo_key
+                existing.photo_key = new_key
+                data_store.upsert_card(existing)
+                if old_key and old_key != new_key:
+                    media_store.delete(old_key)
+                persisted_to_card = True
+
+        return JSONResponse(
+            {
+                "ok": True,
+                "photo_key": new_key,
+                "photo_url": f"/media/{new_key}",
+                "persisted_to_card": persisted_to_card,
+            }
+        )
+
     @application.post("/admin/cards")
     async def admin_save_card(
         request: Request,
@@ -656,6 +707,7 @@ def create_app(
         comments_enabled: Optional[str] = Form(default=None),
         video_external_url: str = Form(default=""),
         remove_video: Optional[str] = Form(default=None),
+        uploaded_photo_key: str = Form(default=""),
         photo_file: Optional[UploadFile] = File(default=None),
         video_file: Optional[UploadFile] = File(default=None),
     ):
@@ -696,6 +748,12 @@ def create_app(
             if photo_key and photo_key != new_key:
                 media_store.delete(photo_key)
             photo_key = new_key
+        elif uploaded_photo_key.strip():
+            candidate_key = uploaded_photo_key.strip()
+            if candidate_key.startswith("cards/") and media_store.get_metadata(candidate_key):
+                if photo_key and photo_key != candidate_key:
+                    media_store.delete(photo_key)
+                photo_key = candidate_key
 
         if video_file and video_file.filename:
             raw_video = await video_file.read()

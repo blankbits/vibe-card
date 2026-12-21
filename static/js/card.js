@@ -203,4 +203,83 @@
       }, 1600);
     });
   });
+
+  // ---------------- Immediate Photo Upload in Sender Studio ----------------
+  const photoInput = document.getElementById("photo-file");
+  const photoThumb = document.getElementById("photo-thumb-preview");
+  const photoStatus = document.getElementById("photo-upload-status");
+  const uploadedPhotoKeyInput = document.getElementById("uploaded-photo-key");
+  const saveCardBtn = document.getElementById("save-card-btn");
+
+  if (photoInput && photoStatus) {
+    let uploadSeq = 0;
+    let activeObjectUrl = null;
+
+    const setStatus = (text, stateClass) => {
+      photoStatus.textContent = text;
+      photoStatus.className = `upload-status ${stateClass}`;
+    };
+
+    photoInput.addEventListener("change", async () => {
+      const file = photoInput.files && photoInput.files[0];
+      if (!file) return;
+
+      const seq = ++uploadSeq;
+      const uploadUrl = photoInput.getAttribute("data-upload-url") || "/admin/uploads/photo";
+      const cardSlug = photoInput.getAttribute("data-card-slug") || "";
+
+      if (photoThumb) {
+        if (activeObjectUrl) URL.revokeObjectURL(activeObjectUrl);
+        activeObjectUrl = URL.createObjectURL(file);
+        photoThumb.src = activeObjectUrl;
+        photoThumb.classList.remove("hidden");
+      }
+
+      setStatus(`Uploading ${file.name}…`, "is-uploading");
+      if (saveCardBtn) saveCardBtn.disabled = true;
+
+      const formData = new FormData();
+      formData.append("photo_file", file);
+      if (cardSlug) formData.append("card_slug", cardSlug);
+
+      try {
+        const res = await fetch(uploadUrl, {
+          method: "POST",
+          body: formData,
+          credentials: "same-origin",
+        });
+        const data = await res.json().catch(() => ({ ok: false, error: "Upload failed" }));
+        if (seq !== uploadSeq) return;
+
+        if (!res.ok || !data.ok) {
+          setStatus(data.error || "Could not upload photo. Please try again.", "is-error");
+          return;
+        }
+
+        if (uploadedPhotoKeyInput) {
+          uploadedPhotoKeyInput.value = data.photo_key || "";
+        }
+        if (photoThumb && data.photo_url) {
+          photoThumb.src = data.photo_url;
+          photoThumb.classList.remove("hidden");
+        }
+        // Clear file input so clicking Save doesn't upload the same photo a second time
+        photoInput.value = "";
+        setStatus(
+          data.persisted_to_card
+            ? "Photo uploaded and saved to card."
+            : "Photo uploaded — click Create Holiday Card to finish.",
+          "is-success"
+        );
+      } catch {
+        if (seq !== uploadSeq) return;
+        setStatus("Network error while uploading photo. Please try again.", "is-error");
+      } finally {
+        if (seq === uploadSeq && saveCardBtn) {
+          saveCardBtn.disabled = false;
+        }
+      }
+    });
+  }
 })();
+
