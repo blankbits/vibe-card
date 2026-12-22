@@ -46,11 +46,12 @@ def test_home_seeds_demo_card_and_has_snowflake_no_vibe_card_branding(client: Te
     assert home.status_code == 200
     assert "Warmest Wishes" in home.text
     assert "/c/winter-2026" in home.text
-    assert "brand-snowflake" in home.text
+    assert "brand-home-icon" in home.text
     assert "vibe card" not in home.text.lower()
 
     card_page = client.get("/c/winter-2026")
     assert card_page.status_code == 200
+    assert "brand-home-icon" in card_page.text
     assert "wax-snowflake" in card_page.text
     assert "vibe card" not in card_page.text.lower()
 

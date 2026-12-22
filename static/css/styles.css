@@ -174,12 +174,13 @@ body.page-card {
 .brand-mark:hover {
   background: rgba(201, 166, 92, 0.18);
   border-color: var(--gold-light);
-  transform: rotate(15deg);
+  transform: translateY(-1px);
 }
 
-.brand-snowflake {
-  width: 24px;
-  height: 24px;
+.brand-snowflake,
+.brand-home-icon {
+  width: 20px;
+  height: 20px;
   display: block;
 }
 
