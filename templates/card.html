@@ -30,6 +30,8 @@
     <h1 class="envelope-heading">
       {% if recipient %}
         For {{ recipient.envelope_label() }}
+      {% elif preview_mode %}
+        For [To]
       {% else %}
         You've Received a Holiday Card
       {% endif %}
@@ -108,6 +110,8 @@
         <section class="card-message-section" aria-label="Personal holiday message">
           {% if recipient %}
             <p class="card-salutation">{{ recipient.card_salutation() }}</p>
+          {% elif preview_mode %}
+            <p class="card-salutation">Dear [To],</p>
           {% endif %}
           <div class="card-letter-body">
             {% for paragraph in card.message.split('\n') %}

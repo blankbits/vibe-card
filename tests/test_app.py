@@ -63,7 +63,15 @@ def test_home_seeds_demo_card_and_has_snowflake_no_vibe_card_branding(client: Te
     assert "wax-snowflake" in card_page.text
     assert "snow-canvas" in card_page.text
     assert "toggle-snow-btn" in card_page.text
+    assert "For [To]" not in card_page.text
+    assert "Dear [To]," not in card_page.text
     assert "vibe card" not in card_page.text.lower()
+
+    preview_page = client.get("/c/winter-2026?preview=1")
+    assert preview_page.status_code == 200
+    assert "For [To]" in preview_page.text
+    assert "Dear [To]," in preview_page.text
+    assert 'data-preview-mode="true"' in preview_page.text
 
     login_page = client.get("/admin/login")
     assert login_page.status_code == 200
@@ -94,12 +102,14 @@ def test_home_seeds_demo_card_and_has_snowflake_no_vibe_card_branding(client: Te
     assert "Personalized Links &amp; Read Receipts" not in admin_page.text
     assert '<h1 class="panel-title">Card Content</h1>' in admin_page.text
     assert '<code class="slug-badge">/c/winter-2026</code>' not in admin_page.text
-    assert 'id="select-card-panel"' in admin_page.text
+    assert 'id="select-card-panel"' not in admin_page.text
     assert 'id="card-switcher-select"' in admin_page.text
-    assert ">Select Card<" in admin_page.text
+    assert admin_page.text.index('id="card-switcher-select"') < admin_page.text.index("Preview Card")
     assert "winter-2026" in admin_page.text
     assert 'class="theme-picker-row"' in admin_page.text
     assert 'id="theme-swatch-preview"' in admin_page.text
+    assert "linear-gradient(" not in admin_page.text
+    assert "radial-gradient(" not in admin_page.text
     assert ">Evergreen &amp; Champagne Gold<" in admin_page.text
     assert "Crimson &amp; Ivory" not in admin_page.text
     assert "Deep forest pine envelope" not in admin_page.text

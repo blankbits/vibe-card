@@ -14,6 +14,29 @@
       </a>
     </div>
     <div class="admin-nav-actions">
+      {% if cards %}
+      <form method="get" action="/admin" class="inline-form" aria-label="Select card to edit">
+        <select
+          id="card-switcher-select"
+          name="card_slug"
+          class="card-switcher-select"
+          aria-label="Select card"
+          onchange="if (this.value) this.form.submit();"
+        >
+          {% if creating_new %}
+            <option value="" selected>New Card (unsaved)</option>
+          {% endif %}
+          {% for c in cards %}
+            <option
+              value="{{ c.slug }}"
+              {% if active_card and active_card.slug == c.slug and not creating_new %}selected{% endif %}
+            >
+              {{ c.url_name() }}
+            </option>
+          {% endfor %}
+        </select>
+      </form>
+      {% endif %}
       {% if active_card and not creating_new %}
         <a href="/c/{{ active_card.slug }}?preview=1" target="_blank" rel="noopener" class="admin-btn-outline">Preview Card &nearr;</a>
       {% endif %}
@@ -31,32 +54,6 @@
   {% endif %}
   {% if notice %}
     <div class="admin-notice" role="status">{{ notice }}</div>
-  {% endif %}
-
-  {% if cards %}
-  <section class="admin-panel select-card-panel" id="select-card-panel">
-    <form method="get" action="/admin" class="select-card-row" aria-label="Select card to edit">
-      <label for="card-switcher-select" class="panel-title">Select Card</label>
-      <select
-        id="card-switcher-select"
-        name="card_slug"
-        class="card-switcher-select"
-        onchange="if (this.value) this.form.submit();"
-      >
-        {% if creating_new %}
-          <option value="" selected>New Card (unsaved)</option>
-        {% endif %}
-        {% for c in cards %}
-          <option
-            value="{{ c.slug }}"
-            {% if active_card and active_card.slug == c.slug and not creating_new %}selected{% endif %}
-          >
-            {{ c.url_name() }}
-          </option>
-        {% endfor %}
-      </select>
-    </form>
-  </section>
   {% endif %}
 
   {% if active_card and not creating_new %}
