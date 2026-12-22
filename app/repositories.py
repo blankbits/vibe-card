@@ -9,18 +9,27 @@ from typing import Iterable, List, Optional, Protocol, Tuple, Union
 from app.config import Settings
 from app.models import Card, Comment, Recipient, utc_now_iso
 
-RecipientEntry = Union[Tuple[str, str], Tuple[str, str, str]]
+RecipientEntry = Union[
+    Tuple[str, str],
+    Tuple[str, str, str],
+    Tuple[str, str, str, List[str]],
+]
 
 
-def _unpack_entry(entry: RecipientEntry) -> Tuple[str, str, str]:
-    if len(entry) == 3:
+def _unpack_entry(entry: RecipientEntry) -> Tuple[str, str, str, List[str]]:
+    if len(entry) == 4:
+        name, email, to_line, cc_emails = entry
+    elif len(entry) == 3:
         name, email, to_line = entry
+        cc_emails = []
     else:
         name, email = entry
         to_line = ""
+        cc_emails = []
     clean_name = name.strip()
     clean_to = to_line.strip() or clean_name
-    return clean_name, email.strip(), clean_to
+    clean_ccs = [c.strip() for c in cc_emails if c and c.strip()]
+    return clean_name, email.strip(), clean_to, clean_ccs
 
 
 class DataStore(Protocol):
@@ -34,6 +43,12 @@ class DataStore(Protocol):
     def add_recipients(
         self, card_slug: str, entries: Iterable[RecipientEntry]
     ) -> List[Recipient]: ...
+    def upsert_recipients(
+        self, card_slug: str, entries: Iterable[RecipientEntry]
+    ) -> Tuple[int, int]: ...
+    def apply_card_cc_to_recipients(
+        self, card_slug: str, cc_emails: List[str]
+    ) -> None: ...
     def delete_recipient(self, card_slug: str, recipient_id: str) -> None: ...
     def record_receipt(
         self, card_slug: str, token: str, event: str
@@ -127,7 +142,7 @@ class LocalJsonStore:
             data = self._load()
             bucket = data["recipients"].setdefault(card_slug, {})
             for entry in entries:
-                clean_name, clean_email, clean_to = _unpack_entry(entry)
+                clean_name, clean_email, clean_to, clean_ccs = _unpack_entry(entry)
                 if not clean_name and not clean_to:
                     continue
                 rec = Recipient(
@@ -136,12 +151,69 @@ class LocalJsonStore:
                     name=(clean_name or clean_to)[:80],
                     email=clean_email[:120],
                     to_line=clean_to[:120],
+                    cc_emails=clean_ccs,
                     token=secrets.token_urlsafe(12),
                 )
                 bucket[rec.id] = rec.model_dump()
                 created.append(rec)
             self._save(data)
         return created
+
+    def upsert_recipients(
+        self, card_slug: str, entries: Iterable[RecipientEntry]
+    ) -> Tuple[int, int]:
+        added = 0
+        updated = 0
+        with self._lock:
+            data = self._load()
+            bucket = data["recipients"].setdefault(card_slug, {})
+            by_email: dict[str, str] = {}
+            for rec_id, raw in bucket.items():
+                email_key = (raw.get("email") or "").strip().lower()
+                if email_key:
+                    by_email[email_key] = rec_id
+
+            for entry in entries:
+                clean_name, clean_email, clean_to, clean_ccs = _unpack_entry(entry)
+                if not clean_name and not clean_to:
+                    continue
+                email_key = clean_email.lower()
+                existing_id = by_email.get(email_key) if email_key else None
+                if existing_id and existing_id in bucket:
+                    raw = bucket[existing_id]
+                    raw["name"] = (clean_name or clean_to)[:80]
+                    raw["to_line"] = clean_to[:120]
+                    raw["email"] = clean_email[:120]
+                    raw["cc_emails"] = clean_ccs
+                    bucket[existing_id] = raw
+                    updated += 1
+                else:
+                    rec = Recipient(
+                        id=secrets.token_hex(8),
+                        card_slug=card_slug,
+                        name=(clean_name or clean_to)[:80],
+                        email=clean_email[:120],
+                        to_line=clean_to[:120],
+                        cc_emails=clean_ccs,
+                        token=secrets.token_urlsafe(12),
+                    )
+                    bucket[rec.id] = rec.model_dump()
+                    if email_key:
+                        by_email[email_key] = rec.id
+                    added += 1
+            self._save(data)
+        return added, updated
+
+    def apply_card_cc_to_recipients(
+        self, card_slug: str, cc_emails: List[str]
+    ) -> None:
+        with self._lock:
+            data = self._load()
+            bucket = data["recipients"].get(card_slug, {})
+            for rec_id, raw in bucket.items():
+                raw["cc_emails"] = list(cc_emails)
+                bucket[rec_id] = raw
+            self._save(data)
 
     def delete_recipient(self, card_slug: str, recipient_id: str) -> None:
         with self._lock:
@@ -270,10 +342,11 @@ class FirestoreStore:
         self, card_slug: str, entries: Iterable[RecipientEntry]
     ) -> List[Recipient]:
         created: List[Recipient] = []
-        batch = self._client.batch()
         col = self._recipients(card_slug)
+        batch = self._client.batch()
+        ops = 0
         for entry in entries:
-            clean_name, clean_email, clean_to = _unpack_entry(entry)
+            clean_name, clean_email, clean_to, clean_ccs = _unpack_entry(entry)
             if not clean_name and not clean_to:
                 continue
             rec = Recipient(
@@ -282,13 +355,91 @@ class FirestoreStore:
                 name=(clean_name or clean_to)[:80],
                 email=clean_email[:120],
                 to_line=clean_to[:120],
+                cc_emails=clean_ccs,
                 token=secrets.token_urlsafe(12),
             )
             batch.set(col.document(rec.id), rec.model_dump())
             created.append(rec)
-        if created:
+            ops += 1
+            if ops >= 400:
+                batch.commit()
+                batch = self._client.batch()
+                ops = 0
+        if ops:
             batch.commit()
         return created
+
+    def upsert_recipients(
+        self, card_slug: str, entries: Iterable[RecipientEntry]
+    ) -> Tuple[int, int]:
+        col = self._recipients(card_slug)
+        by_email: dict[str, str] = {}
+        for doc in col.stream():
+            raw = doc.to_dict() or {}
+            email_key = (raw.get("email") or "").strip().lower()
+            if email_key:
+                by_email[email_key] = doc.id
+
+        added = 0
+        updated = 0
+        batch = self._client.batch()
+        ops = 0
+
+        for entry in entries:
+            clean_name, clean_email, clean_to, clean_ccs = _unpack_entry(entry)
+            if not clean_name and not clean_to:
+                continue
+            email_key = clean_email.lower()
+            existing_id = by_email.get(email_key) if email_key else None
+            if existing_id:
+                batch.update(
+                    col.document(existing_id),
+                    {
+                        "name": (clean_name or clean_to)[:80],
+                        "to_line": clean_to[:120],
+                        "email": clean_email[:120],
+                        "cc_emails": clean_ccs,
+                    },
+                )
+                updated += 1
+            else:
+                rec = Recipient(
+                    id=secrets.token_hex(8),
+                    card_slug=card_slug,
+                    name=(clean_name or clean_to)[:80],
+                    email=clean_email[:120],
+                    to_line=clean_to[:120],
+                    cc_emails=clean_ccs,
+                    token=secrets.token_urlsafe(12),
+                )
+                batch.set(col.document(rec.id), rec.model_dump())
+                if email_key:
+                    by_email[email_key] = rec.id
+                added += 1
+            ops += 1
+            if ops >= 400:
+                batch.commit()
+                batch = self._client.batch()
+                ops = 0
+        if ops:
+            batch.commit()
+        return added, updated
+
+    def apply_card_cc_to_recipients(
+        self, card_slug: str, cc_emails: List[str]
+    ) -> None:
+        col = self._recipients(card_slug)
+        batch = self._client.batch()
+        ops = 0
+        for doc in col.stream():
+            batch.update(doc.reference, {"cc_emails": list(cc_emails)})
+            ops += 1
+            if ops >= 400:
+                batch.commit()
+                batch = self._client.batch()
+                ops = 0
+        if ops:
+            batch.commit()
 
     def delete_recipient(self, card_slug: str, recipient_id: str) -> None:
         self._recipients(card_slug).document(recipient_id).delete()

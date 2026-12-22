@@ -210,59 +210,96 @@ def test_csv_to_column_upload_and_configurable_cc_mail_merge(client: TestClient)
         "co@example.com",
     ]
 
-    parsed = parse_recipient_lines(
-        "Name,To,Email\n"
-        "Sarah & Tom Miller,Aunt Sarah & Uncle Tom,sarah@example.com\n"
-        "Maya Lin,\"Dear Maya,\",maya@example.com\n"
+    parsed_sheet = parse_recipient_lines(
+        "To,Email,Family / Side,CC\n"
+        "Aunt Sarah & Uncle Tom,sarah@example.com,Peter,rsenturia@gmail.com\n"
+        "\"Dear Maya,\",maya@example.com,Rachel,rsenturia@gmail.com\n"
     )
-    assert parsed == [
-        ("Sarah & Tom Miller", "sarah@example.com", "Aunt Sarah & Uncle Tom"),
-        ("Maya Lin", "maya@example.com", "Dear Maya,"),
+    assert parsed_sheet == [
+        ("Aunt Sarah & Uncle Tom", "sarah@example.com", "Aunt Sarah & Uncle Tom", ["rsenturia@gmail.com"]),
+        ("Maya", "maya@example.com", "Dear Maya,", ["rsenturia@gmail.com"]),
     ]
 
     parsed_to_only = parse_recipient_lines("To,Email\n\"Dear Uncle Ben,\",ben@example.com\n")
-    assert parsed_to_only == [("Uncle Ben", "ben@example.com", "Dear Uncle Ben,")]
+    assert parsed_to_only == [("Uncle Ben", "ben@example.com", "Dear Uncle Ben,", [])]
 
     login_admin(client)
     client.get("/")
 
-    # Sample CSV download works
+    # Sample CSV matches streamlined To,Email,CC format
     sample_resp = client.get("/admin/cards/winter-2026/recipients-sample.csv")
     assert sample_resp.status_code == 200
-    assert "Name,To,Email" in sample_resp.text
+    assert sample_resp.text.splitlines()[0] == "To,Email,CC"
 
-    # Upload CSV file with To column + formula-injection check
+    # Upload exact Google Sheet CSV export (To,Email,Family / Side,CC) without changes
     csv_bytes = (
-        "Name,To,Email\n"
-        "Sarah & Tom Miller,Aunt Sarah & Uncle Tom,sarah@example.com\n"
-        "Maya Lin,\"Dear Maya,\",maya@example.com\n"
-        "=EVIL,=EVIL,evil@example.com\n"
+        "To,Email,Family / Side,CC\n"
+        "Aunt Sarah & Uncle Tom,sarah@example.com,Peter,rsenturia@gmail.com\n"
+        "\"Dear Maya,\",maya@example.com,Rachel,rsenturia@gmail.com\n"
+        "=EVIL,evil@example.com,Peter,rsenturia@gmail.com\n"
     ).encode("utf-8")
     upload_resp = client.post(
         "/admin/cards/winter-2026/recipients",
-        files={"csv_file": ("guests.csv", csv_bytes, "text/csv")},
+        files={"csv_file": ("Holiday Card List.csv", csv_bytes, "text/csv")},
         follow_redirects=False,
     )
     assert upload_resp.status_code == 303
+
+    # Uniform CC from uploaded CSV auto-populates card default CC
+    card_after_upload = client.app.state.store.get_card("winter-2026")
+    assert card_after_upload is not None
+    assert card_after_upload.cc_emails == ["rsenturia@gmail.com"]
 
     recipients = client.app.state.store.list_recipients("winter-2026")
     sarah = next(r for r in recipients if r.email == "sarah@example.com")
     maya = next(r for r in recipients if r.email == "maya@example.com")
     assert sarah.to_line == "Aunt Sarah & Uncle Tom"
+    assert sarah.cc_emails == ["rsenturia@gmail.com"]
     assert sarah.card_salutation() == "Dear Aunt Sarah & Uncle Tom,"
     assert maya.card_salutation() == "Dear Maya,"
 
+    # Re-uploading an edited CSV upserts by email and preserves original token & receipts
+    client.post("/api/cards/winter-2026/receipt", json={"token": sarah.token, "event": "opened"})
+    reupload_csv = (
+        "To,Email,Family / Side,CC\n"
+        "Sarah & Tom,sarah@example.com,Peter,rsenturia@gmail.com\n"
+    ).encode("utf-8")
+    reupload_resp = client.post(
+        "/admin/cards/winter-2026/recipients",
+        files={"csv_file": ("Holiday Card List.csv", reupload_csv, "text/csv")},
+        follow_redirects=False,
+    )
+    assert reupload_resp.status_code == 303
+    sarah_matches = [r for r in client.app.state.store.list_recipients("winter-2026") if r.email == "sarah@example.com"]
+    assert len(sarah_matches) == 1
+    assert sarah_matches[0].token == sarah.token
+    assert sarah_matches[0].open_count == 1
+    assert sarah_matches[0].to_line == "Sarah & Tom"
+
     # Card page renders the CSV "To" greeting directly without doubling "Dear"
     sarah_page = client.get(f"/c/winter-2026?t={sarah.token}")
-    assert "For Aunt Sarah &amp; Uncle Tom" in sarah_page.text
-    assert "Dear Aunt Sarah &amp; Uncle Tom," in sarah_page.text
+    assert "For Sarah &amp; Tom" in sarah_page.text
+    assert "Dear Sarah &amp; Tom," in sarah_page.text
 
     maya_page = client.get(f"/c/winter-2026?t={maya.token}")
     assert "For Maya" in maya_page.text
     assert "Dear Maya," in maya_page.text
     assert "Dear Dear Maya" not in maya_page.text
 
-    # Configure shared CC addresses on the card
+    # Exported temporary mail-merge CSV uses streamlined To,Email,CC,Card Link schema
+    initial_csv = client.get("/admin/cards/winter-2026/recipients.csv")
+    assert initial_csv.status_code == 200
+    initial_rows = list(csv.DictReader(io.StringIO(initial_csv.text)))
+    assert list(initial_rows[0].keys())[:4] == ["To", "Email", "CC", "Card Link"]
+    sarah_row = next(r for r in initial_rows if r["Email"] == "sarah@example.com")
+    assert sarah_row["To"] == "Sarah & Tom"
+    assert sarah_row["CC"] == "rsenturia@gmail.com"
+    assert "/c/winter-2026?t=" in sarah_row["Card Link"]
+
+    evil_row = next(r for r in initial_rows if r["Email"] == "evil@example.com")
+    assert evil_row["To"].startswith("'")
+
+    # Updating shared CC addresses in Sender Studio updates card & all recipients
     cc_resp = client.post(
         "/admin/cards/winter-2026/mail-merge-settings",
         data={"cc_emails": "partner@example.com, family@example.com"},
@@ -282,6 +319,7 @@ def test_csv_to_column_upload_and_configurable_cc_mail_merge(client: TestClient)
             "sender_name": "The Blankbits Family",
             "theme": "evergreen",
             "comments_enabled": "1",
+            "allow_photo_download": "1",
         },
         follow_redirects=False,
     )
@@ -289,22 +327,11 @@ def test_csv_to_column_upload_and_configurable_cc_mail_merge(client: TestClient)
     assert saved_card is not None
     assert saved_card.cc_emails == ["partner@example.com", "family@example.com"]
 
-    # Export CSV includes To and the same CC list on every row
     csv_resp = client.get("/admin/cards/winter-2026/recipients.csv")
-    assert csv_resp.status_code == 200
     rows = list(csv.DictReader(io.StringIO(csv_resp.text)))
     assert len(rows) >= 3
     for row in rows:
         assert row["CC"] == "partner@example.com, family@example.com"
-
-    sarah_row = next(r for r in rows if r["Email"] == "sarah@example.com")
-    assert sarah_row["To"] == "Aunt Sarah & Uncle Tom"
-    assert sarah_row["Full Name"] == "Sarah & Tom Miller"
-    assert "/c/winter-2026?t=" in sarah_row["Card Link"]
-
-    evil_row = next(r for r in rows if r["Email"] == "evil@example.com")
-    assert evil_row["To"].startswith("'")
-    assert evil_row["Full Name"].startswith("'")
 
     # Admin page wires CC into Gmail compose URLs, merge template, and Apps Script
     import html

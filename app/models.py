@@ -99,6 +99,7 @@ class Recipient(BaseModel):
     name: str
     email: str = ""
     to_line: str = ""
+    cc_emails: List[str] = Field(default_factory=list)
     token: str
     created_at: str = Field(default_factory=utc_now_iso)
     first_opened_at: Optional[str] = None
@@ -123,6 +124,12 @@ class Recipient(BaseModel):
         if lower.startswith(("dear ", "to ", "hi ", "hello ", "happy ", "merry ")):
             return raw if raw.endswith((",", "!", ":")) else f"{raw},"
         return f"Dear {raw},"
+
+    def effective_cc_emails(self, card_cc: List[str]) -> List[str]:
+        return self.cc_emails if self.cc_emails else card_cc
+
+    def effective_cc_csv(self, card_cc: List[str]) -> str:
+        return ", ".join(self.effective_cc_emails(card_cc))
 
 
 class Comment(BaseModel):

@@ -42,12 +42,14 @@ CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 
 TO_HEADER_ALIASES = {"to", "card to", "card_to", "salutation", "greeting", "to line", "to_line"}
 EMAIL_HEADER_ALIASES = {"email", "e-mail", "email address", "email_address"}
+CC_HEADER_ALIASES = {"cc", "cc email", "cc emails", "cc_email", "cc_emails"}
 NAME_HEADER_ALIASES = {"name", "full name", "full_name", "recipient"}
 FIRST_NAME_ALIASES = {"first name", "first_name", "first"}
 LAST_NAME_ALIASES = {"last name", "last_name", "last"}
 KNOWN_HEADER_ALIASES = (
     TO_HEADER_ALIASES
     | EMAIL_HEADER_ALIASES
+    | CC_HEADER_ALIASES
     | NAME_HEADER_ALIASES
     | FIRST_NAME_ALIASES
     | LAST_NAME_ALIASES
@@ -96,12 +98,12 @@ def parse_cc_emails(raw_text: str) -> List[str]:
     return result
 
 
-def parse_recipient_lines(raw_text: str) -> List[Tuple[str, str, str]]:
-    """Parse user-provided CSV or plain lines into (name, email, to_line) tuples.
+def parse_recipient_lines(raw_text: str) -> List[Tuple[str, str, str, List[str]]]:
+    """Parse user-provided CSV or plain lines into (name, email, to_line, cc_emails) tuples.
 
-    Supports headered CSVs with expected ``To`` column (e.g. ``To,Email``,
-    ``Name,To,Email``, ``First Name,Last Name,To,Email`` in any column order),
-    as well as headerless quick-paste lines.
+    Supports headered CSVs matching the master sheet schema (e.g.
+    ``To,Email,Family / Side,CC`` or ``To,Email,CC`` in any column order,
+    ignoring extra custom columns), legacy ``Name`` columns, and quick-paste lines.
     """
     cleaned_text = raw_text.lstrip("\ufeff").strip()
     if not cleaned_text:
@@ -117,7 +119,7 @@ def parse_recipient_lines(raw_text: str) -> List[Tuple[str, str, str]]:
         has_email_value = any("@" in c for c in first_row)
         if not has_email_value and any(col in KNOWN_HEADER_ALIASES for col in first_row):
             reader = csv.DictReader(io.StringIO("\n".join(non_empty_lines)))
-            entries: List[Tuple[str, str, str]] = []
+            entries: List[Tuple[str, str, str, List[str]]] = []
             for row in reader:
                 norm = {
                     (k or "").strip().lower(): (v or "").strip()
@@ -126,6 +128,8 @@ def parse_recipient_lines(raw_text: str) -> List[Tuple[str, str, str]]:
                 }
                 to_val = next((norm[k] for k in TO_HEADER_ALIASES if norm.get(k)), "")
                 email_val = next((norm[k] for k in EMAIL_HEADER_ALIASES if norm.get(k)), "")
+                cc_raw = next((norm[k] for k in CC_HEADER_ALIASES if norm.get(k)), "")
+                cc_vals = parse_cc_emails(cc_raw)
                 name_val = next((norm[k] for k in NAME_HEADER_ALIASES if norm.get(k)), "")
                 if not name_val:
                     first_v = next((norm[k] for k in FIRST_NAME_ALIASES if norm.get(k)), "")
@@ -137,7 +141,7 @@ def parse_recipient_lines(raw_text: str) -> List[Tuple[str, str, str]]:
                 if not to_val and name_val:
                     to_val = name_val
                 if name_val or to_val:
-                    entries.append((name_val or to_val, email_val, to_val or name_val))
+                    entries.append((name_val or to_val, email_val, to_val or name_val, cc_vals))
             return entries
 
     # Headerless lines / quick paste
@@ -145,25 +149,31 @@ def parse_recipient_lines(raw_text: str) -> List[Tuple[str, str, str]]:
     for line in non_empty_lines:
         if "," in line and "<" not in line:
             cols = [c.strip().strip('"') for c in next(csv.reader([line]))]
+            if len(cols) >= 3 and "@" in cols[1] and "@" in cols[2]:
+                # "To, email, cc"
+                to_val = cols[0]
+                name_val = strip_salutation_prefix(to_val) or to_val
+                entries.append((name_val, cols[1], to_val, parse_cc_emails(cols[2])))
+                continue
             if len(cols) >= 3 and "@" in cols[2]:
-                # Treat "Name, To, email" as (name, email, to_line)
+                # Legacy "Name, To, email"
                 col_name, col_to, col_email = cols[0], cols[1], cols[2]
                 to_val = col_to or col_name
                 name_val = col_name or strip_salutation_prefix(to_val) or to_val
-                entries.append((name_val, col_email, to_val))
+                entries.append((name_val, col_email, to_val, []))
                 continue
             if len(cols) >= 2 and "@" in cols[1]:
-                # Treat "To, email" as (cleaned_name, email, to_line)
+                # "To, email"
                 to_val = cols[0]
                 name_val = strip_salutation_prefix(to_val) or to_val
-                entries.append((name_val, cols[1], to_val))
+                entries.append((name_val, cols[1], to_val, []))
                 continue
 
         match = RECIPIENT_LINE_RE.match(line)
         if match:
             raw_to, email = match.group(1).strip(), (match.group(2) or "").strip()
             name_val = strip_salutation_prefix(raw_to) or raw_to
-            entries.append((name_val, email, raw_to))
+            entries.append((name_val, email, raw_to, []))
     return entries
 
 
@@ -184,8 +194,9 @@ def build_gmail_compose_url(card: Card, recipient: Recipient, personal_url: str)
         "su": subject,
         "body": body,
     }
-    if card.cc_emails:
-        params["cc"] = card.cc_csv_value()
+    cc_csv = recipient.effective_cc_csv(card.cc_emails)
+    if cc_csv:
+        params["cc"] = cc_csv
     return f"https://mail.google.com/mail/?{urlencode(params)}"
 
 
@@ -216,7 +227,7 @@ def build_apps_script_snippet(card: Card) -> str:
     return (
         "function sendHolidayCards() {\n"
         "  const DRY_RUN_CREATE_DRAFTS = true; // Set to false to send immediately\n"
-        f'  const DEFAULT_CC = "{safe_cc}"; // Same CC addresses attached to every email\n'
+        f'  const DEFAULT_CC = "{safe_cc}"; // Fallback CC if a row has no CC value\n'
         "  const sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();\n"
         "  const rows = sheet.getDataRange().getValues();\n"
         "  const headers = rows[0];\n"
@@ -229,10 +240,11 @@ def build_apps_script_snippet(card: Card) -> str:
         "  for (let i = 1; i < rows.length; i++) {\n"
         "    const row = rows[i];\n"
         "    const email = String(row[idx('Email')] || '').trim();\n"
-        "    const toName = String(row[idx('To')] || row[idx('First Name')] || 'Friend').trim();\n"
+        "    const toName = String(row[idx('To')] || 'Friend').trim();\n"
         "    const cardLink = String(row[idx('Card Link')] || '').trim();\n"
         "    const ccCol = idx('CC');\n"
-        "    const cc = DEFAULT_CC || (ccCol !== -1 ? String(row[ccCol] || '').trim() : '');\n"
+        "    const rowCc = ccCol !== -1 ? String(row[ccCol] || '').trim() : '';\n"
+        "    const cc = rowCc || DEFAULT_CC;\n"
         "    if (!email || !cardLink || row[sentCol]) continue;\n"
         f'    const subject = "{safe_subject}";\n'
         "    const body = [\n"
@@ -575,11 +587,13 @@ def create_app(
     def admin_sample_recipients_csv(request: Request, slug: str):
         if not auth.is_authenticated(request):
             return RedirectResponse(url="/admin/login", status_code=303)
+        card = data_store.get_card(slug)
+        sample_cc = card.cc_csv_value() if card and card.cc_emails else "partner@example.com"
         buf = io.StringIO()
         writer = csv.writer(buf)
-        writer.writerow(["Name", "To", "Email"])
-        writer.writerow(["Sarah & Tom Miller", "Aunt Sarah & Uncle Tom", "sarah@example.com"])
-        writer.writerow(["Maya Lin", "Dear Maya,", "maya@example.com"])
+        writer.writerow(["To", "Email", "CC"])
+        writer.writerow(["Aunt Sarah & Uncle Tom", "sarah@example.com", sample_cc])
+        writer.writerow(["Maya", "maya@example.com", sample_cc])
         return Response(
             content=buf.getvalue().encode("utf-8"),
             media_type="text/csv; charset=utf-8",
@@ -599,14 +613,11 @@ def create_app(
 
         base = _base_url(request)
         recipients = data_store.list_recipients(slug)
-        cc_value = card.cc_csv_value()
         buf = io.StringIO()
         writer = csv.writer(buf)
         writer.writerow(
             [
                 "To",
-                "First Name",
-                "Full Name",
                 "Email",
                 "CC",
                 "Card Link",
@@ -622,10 +633,8 @@ def create_app(
             writer.writerow(
                 [
                     csv_safe(r.envelope_label()),
-                    csv_safe(extract_first_name(r.name)),
-                    csv_safe(r.name),
                     csv_safe(r.email),
-                    csv_safe(cc_value),
+                    csv_safe(r.effective_cc_csv(card.cc_emails)),
                     personal_url,
                     csv_safe(card.title),
                     csv_safe(card.sender_name),
@@ -658,6 +667,7 @@ def create_app(
             raise HTTPException(status_code=404, detail="Card not found")
         card.cc_emails = parse_cc_emails(cc_emails)
         data_store.upsert_card(card)
+        data_store.apply_card_cc_to_recipients(slug, card.cc_emails)
         count = len(card.cc_emails)
         msg = (
             f"Saved+{count}+CC+address{'es' if count != 1 else ''}"
@@ -832,10 +842,11 @@ def create_app(
     ):
         if not auth.is_authenticated(request):
             return RedirectResponse(url="/admin/login", status_code=303)
-        if not data_store.get_card(slug):
+        card = data_store.get_card(slug)
+        if not card:
             raise HTTPException(status_code=404, detail="Card not found")
 
-        entries: List[Tuple[str, str, str]] = []
+        entries: List[Tuple[str, str, str, List[str]]] = []
         if csv_file and csv_file.filename:
             raw_bytes = await csv_file.read()
             if len(raw_bytes) > 2 * 1024 * 1024:
@@ -848,8 +859,20 @@ def create_app(
         if recipient_lines.strip():
             entries.extend(parse_recipient_lines(recipient_lines))
 
-        added = data_store.add_recipients(slug, entries)
-        msg = f"Added+{len(added)}+recipient{'s' if len(added) != 1 else ''}"
+        added, updated = data_store.upsert_recipients(slug, entries)
+
+        # If the imported CSV defines a uniform CC list and the card doesn't have one yet, adopt it
+        non_empty_ccs = [tuple(e[3]) for e in entries if e[3]]
+        if non_empty_ccs and not card.cc_emails and len(set(non_empty_ccs)) == 1:
+            card.cc_emails = list(non_empty_ccs[0])
+            data_store.upsert_card(card)
+
+        if added and updated:
+            msg = f"Imported+{added + updated}+recipients+({added}+added,+{updated}+updated)"
+        elif updated:
+            msg = f"Updated+{updated}+recipient{'s' if updated != 1 else ''}"
+        else:
+            msg = f"Added+{added}+recipient{'s' if added != 1 else ''}"
         return RedirectResponse(url=f"/admin?card_slug={quote(slug)}&notice={msg}", status_code=303)
 
     @application.post("/admin/cards/{slug}/recipients/{recipient_id}/delete")
