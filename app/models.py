@@ -20,6 +20,10 @@ THEMES: dict[str, dict[str, str]] = {
         "label": "Winter Twilight",
         "description": "Deep slate-blue envelope, brushed silver-gold seal, crisp snow paper.",
     },
+    "frost-blue": {
+        "label": "Frost Blue & Champagne Gold",
+        "description": "Medium-light winter blue backdrop, slate-blue envelope, brushed gold wax seal, ivory paper.",
+    },
 }
 
 DEFAULT_THEME = "evergreen"

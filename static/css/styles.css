@@ -62,6 +62,49 @@ body.theme-winter-sky {
   --paper: #faf9f5;
 }
 
+body.theme-frost-blue {
+  --bg-top: #5c8db5;
+  --bg-bottom: #8cb4d4;
+  --bg-glow: rgba(255, 248, 232, 0.34);
+  --envelope-body: #47749b;
+  --envelope-flap: #5585ad;
+  --envelope-flap-shadow: rgba(25, 53, 79, 0.28);
+  --envelope-liner: #eadbc0;
+  --wax-bg: radial-gradient(circle at 32% 28%, #e4c786, #b79047 64%, #826227);
+  --paper: #fcfaf6;
+  --on-dark: #ffffff;
+  --on-dark-muted: rgba(255, 255, 255, 0.9);
+}
+
+body.theme-frost-blue .brand-mark,
+body.theme-frost-blue .ghost-btn,
+body.theme-frost-blue .secondary-btn {
+  background: rgba(30, 62, 92, 0.22);
+  border-color: rgba(255, 255, 255, 0.5);
+  color: #ffffff;
+}
+
+body.theme-frost-blue .brand-mark:hover,
+body.theme-frost-blue .ghost-btn:hover,
+body.theme-frost-blue .secondary-btn:hover {
+  background: rgba(30, 62, 92, 0.36);
+  border-color: rgba(255, 255, 255, 0.78);
+}
+
+body.theme-frost-blue .eyebrow,
+body.theme-frost-blue .envelope-kicker,
+body.theme-frost-blue .envelope-hint {
+  color: #fff3d2;
+  text-shadow: 0 1px 8px rgba(24, 52, 78, 0.32);
+}
+
+body.theme-frost-blue .display-title,
+body.theme-frost-blue .envelope-heading,
+body.theme-frost-blue .envelope-subtext,
+body.theme-frost-blue .lead-text {
+  text-shadow: 0 1px 12px rgba(24, 52, 78, 0.24);
+}
+
 *,
 *::before,
 *::after {

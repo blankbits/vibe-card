@@ -1,5 +1,5 @@
 (() => {
-  // ---------------- Subtle Snowfall Canvas ----------------
+  // ---------------- Realistic Crystalline Snowfall Canvas ----------------
   const snowCanvas = document.getElementById("snow-canvas");
   const toggleSnowBtn = document.getElementById("toggle-snow-btn");
   const prefersReduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -8,52 +8,165 @@
 
   if (snowCanvas && snowCanvas.getContext) {
     const ctx = snowCanvas.getContext("2d");
-    const flakes = [];
-    const flakeCount = 46;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let viewW = window.innerWidth;
+    let viewH = window.innerHeight;
 
     const resize = () => {
-      snowCanvas.width = window.innerWidth;
-      snowCanvas.height = window.innerHeight;
+      viewW = window.innerWidth;
+      viewH = window.innerHeight;
+      snowCanvas.width = Math.floor(viewW * dpr);
+      snowCanvas.height = Math.floor(viewH * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
     resize();
     window.addEventListener("resize", resize);
 
-    for (let i = 0; i < flakeCount; i++) {
-      flakes.push({
-        x: Math.random() * window.innerWidth,
-        y: Math.random() * window.innerHeight,
-        r: 1.1 + Math.random() * 2.3,
-        speed: 0.35 + Math.random() * 0.7,
-        drift: (Math.random() - 0.5) * 0.45,
-        alpha: 0.2 + Math.random() * 0.42,
-        warm: i % 5 === 0,
-      });
-    }
+    // Pre-render 3 delicate 6-fold crystal shapes in winter white & soft champagne gold
+    const createFlakeSprite = (variant, strokeColor) => {
+      const logicalSize = 48;
+      const off = document.createElement("canvas");
+      off.width = logicalSize * dpr;
+      off.height = logicalSize * dpr;
+      const octx = off.getContext("2d");
+      octx.scale(dpr, dpr);
+      octx.translate(logicalSize / 2, logicalSize / 2);
+      octx.strokeStyle = strokeColor;
+      octx.fillStyle = strokeColor;
+      octx.lineCap = "round";
+      octx.lineJoin = "round";
+      octx.shadowColor = "rgba(20, 42, 64, 0.16)";
+      octx.shadowBlur = 1.5;
 
-    const drawSnow = () => {
-      if (!snowRunning) return;
-      ctx.clearRect(0, 0, snowCanvas.width, snowCanvas.height);
-      for (const f of flakes) {
-        f.y += f.speed;
-        f.x += f.drift + Math.sin(f.y * 0.01) * 0.25;
-        if (f.y > snowCanvas.height + 6) {
-          f.y = -6;
-          f.x = Math.random() * snowCanvas.width;
+      const r = 18;
+      for (let i = 0; i < 6; i++) {
+        octx.save();
+        octx.rotate((i * Math.PI) / 3);
+        octx.lineWidth = variant === 2 ? 1.5 : 1.75;
+
+        // Main crystal arm
+        octx.beginPath();
+        octx.moveTo(0, 0);
+        octx.lineTo(0, -r);
+        octx.stroke();
+
+        if (variant === 0) {
+          // Classic dendrite with two V-branches
+          octx.lineWidth = 1.35;
+          octx.beginPath();
+          octx.moveTo(-4.8, -r * 0.72);
+          octx.lineTo(0, -r * 0.5);
+          octx.lineTo(4.8, -r * 0.72);
+          octx.moveTo(-3.2, -r * 0.42);
+          octx.lineTo(0, -r * 0.25);
+          octx.lineTo(3.2, -r * 0.42);
+          octx.stroke();
+        } else if (variant === 1) {
+          // Star crystal with hexagonal inner ring and outer chevrons
+          octx.lineWidth = 1.3;
+          octx.beginPath();
+          octx.moveTo(-4.2, -r * 0.78);
+          octx.lineTo(0, -r * 0.58);
+          octx.lineTo(4.2, -r * 0.78);
+          octx.stroke();
+          octx.beginPath();
+          octx.moveTo(0, -r * 0.34);
+          octx.lineTo(r * 0.34 * Math.sin(Math.PI / 3), -r * 0.34 * Math.cos(Math.PI / 3));
+          octx.stroke();
+        } else {
+          // Minimalist star flake with delicate tip chevrons
+          octx.lineWidth = 1.25;
+          octx.beginPath();
+          octx.moveTo(-3.6, -r * 0.74);
+          octx.lineTo(0, -r * 0.54);
+          octx.lineTo(3.6, -r * 0.74);
+          octx.stroke();
         }
-        if (f.x > snowCanvas.width + 6) f.x = -6;
-        if (f.x < -6) f.x = snowCanvas.width + 6;
-        ctx.beginPath();
-        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-        ctx.fillStyle = f.warm
-          ? `rgba(235, 213, 162, ${f.alpha})`
-          : `rgba(255, 252, 245, ${f.alpha})`;
-        ctx.fill();
+        octx.restore();
+      }
+
+      octx.beginPath();
+      octx.arc(0, 0, 1.8, 0, Math.PI * 2);
+      octx.fill();
+      return off;
+    };
+
+    const whiteSprites = [0, 1, 2].map((v) => createFlakeSprite(v, "rgba(255, 253, 250, 0.96)"));
+    const goldSprites = [0, 1, 2].map((v) => createFlakeSprite(v, "rgba(245, 229, 186, 0.92)"));
+
+    const flakeCount = viewW < 640 ? 34 : 52;
+    const spawnFlake = (randomY) => {
+      const depth = 0.35 + Math.random() * 0.65; // 0.35 (far) -> 1.0 (near)
+      const warm = Math.random() < 0.16;
+      const spriteSet = warm ? goldSprites : whiteSprites;
+      return {
+        x: Math.random() * (viewW + 80) - 40,
+        y: randomY ? Math.random() * viewH : -20 - Math.random() * 40,
+        depth,
+        size: (7 + depth * 11) * (0.85 + Math.random() * 0.3), // ~7px to ~20px
+        vy: 14 + depth * 24 + Math.random() * 6, // gentle terminal velocity (px/s)
+        flutterAmp: 12 + (1 - depth) * 14 + Math.random() * 14, // aerodynamic lateral sway (px/s)
+        flutterFreq: 0.55 + Math.random() * 0.85,
+        phase: Math.random() * Math.PI * 2,
+        angle: Math.random() * Math.PI * 2,
+        spin: (Math.random() - 0.5) * (0.45 + (1 - depth) * 0.5), // rad/s
+        tiltPhase: Math.random() * Math.PI * 2,
+        tiltSpeed: 0.4 + Math.random() * 0.85,
+        alpha: 0.24 + depth * 0.54,
+        sprite: spriteSet[Math.floor(Math.random() * spriteSet.length)],
+      };
+    };
+
+    const flakes = Array.from({ length: flakeCount }, () => spawnFlake(true));
+    let lastTime = performance.now();
+    let elapsed = 0;
+
+    const drawSnow = (now) => {
+      if (!snowRunning) return;
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+      elapsed += dt;
+
+      // Smoothly shifting ambient winter breeze (px/s)
+      const wind = Math.sin(elapsed * 0.22) * 14 + Math.sin(elapsed * 0.61 + 1.3) * 6;
+
+      ctx.clearRect(0, 0, viewW, viewH);
+      for (const f of flakes) {
+        f.phase += f.flutterFreq * dt;
+        f.tiltPhase += f.tiltSpeed * dt;
+        f.angle += f.spin * dt;
+
+        // Realistic leaf/crystal flutter: slows slightly at the peaks of each horizontal swing
+        const swayVelocity = Math.sin(f.phase) * f.flutterAmp;
+        const verticalDragMod = 1 - 0.16 * Math.cos(f.phase * 2);
+
+        f.x += (swayVelocity + wind * (0.45 + 0.55 * f.depth)) * dt;
+        f.y += f.vy * verticalDragMod * dt;
+
+        if (f.y > viewH + f.size + 12) {
+          Object.assign(f, spawnFlake(false));
+        }
+        if (f.x > viewW + f.size + 24) f.x = -f.size - 16;
+        if (f.x < -f.size - 24) f.x = viewW + f.size + 16;
+
+        // Subtle 3D tumbling perspective foreshortening as the crystal glides
+        const tiltScaleX = 0.72 + 0.28 * Math.cos(f.tiltPhase);
+        const half = f.size / 2;
+
+        ctx.save();
+        ctx.globalAlpha = f.alpha;
+        ctx.translate(f.x, f.y);
+        ctx.rotate(f.angle);
+        ctx.scale(tiltScaleX, 1);
+        ctx.drawImage(f.sprite, -half, -half, f.size, f.size);
+        ctx.restore();
       }
       rafId = window.requestAnimationFrame(drawSnow);
     };
 
     if (snowRunning) {
-      drawSnow();
+      lastTime = performance.now();
+      rafId = window.requestAnimationFrame(drawSnow);
     } else if (toggleSnowBtn) {
       toggleSnowBtn.textContent = "Enable Snow";
       toggleSnowBtn.setAttribute("aria-pressed", "true");
@@ -65,10 +178,11 @@
         toggleSnowBtn.textContent = snowRunning ? "Pause Snow" : "Enable Snow";
         toggleSnowBtn.setAttribute("aria-pressed", String(!snowRunning));
         if (snowRunning) {
-          drawSnow();
+          lastTime = performance.now();
+          rafId = window.requestAnimationFrame(drawSnow);
         } else {
           if (rafId) window.cancelAnimationFrame(rafId);
-          ctx.clearRect(0, 0, snowCanvas.width, snowCanvas.height);
+          ctx.clearRect(0, 0, viewW, viewH);
         }
       });
     }

@@ -397,7 +397,7 @@ def test_immediate_photo_upload_existing_and_draft_cards(client: TestClient) -> 
             "message": "Happy holidays from the slopes!",
             "signature": "Cheers,",
             "sender_name": "Peter",
-            "theme": "winter-sky",
+            "theme": "frost-blue",
             "comments_enabled": "1",
             "uploaded_photo_key": draft_payload["photo_key"],
         },
@@ -407,4 +407,6 @@ def test_immediate_photo_upload_existing_and_draft_cards(client: TestClient) -> 
     new_card = client.app.state.store.get_card("ski-trip-2026")
     assert new_card is not None
     assert new_card.photo_key == draft_payload["photo_key"]
+    assert new_card.theme == "frost-blue"
+    assert "theme-frost-blue" in client.get("/c/ski-trip-2026").text
 
