@@ -97,14 +97,6 @@ def test_admin_auth_protects_dashboard_and_tsv(client: TestClient) -> None:
     assert unauth_csv.status_code == 303
     assert unauth_csv.headers["location"] == "/admin/login"
 
-    unauth_cc = client.post(
-        "/admin/cards/winter-2026/mail-merge-settings",
-        data={"cc_emails": "partner@example.com"},
-        follow_redirects=False,
-    )
-    assert unauth_cc.status_code == 303
-    assert unauth_cc.headers["location"] == "/admin/login"
-
     bad = client.post("/admin/login", data={"password": "wrong"})
     assert bad.status_code == 401
 
@@ -114,6 +106,16 @@ def test_admin_auth_protects_dashboard_and_tsv(client: TestClient) -> None:
     assert "Sender Studio" in ok.text
     assert "Gmail Mail Merge" in ok.text
     assert "Download Gmail Merge TSV" in ok.text
+    assert "mail-merge-settings" not in ok.text
+    assert "cc-emails-input" not in ok.text
+
+    # Web-app CC configuration endpoint is removed
+    removed_cc = client.post(
+        "/admin/cards/winter-2026/mail-merge-settings",
+        data={"cc_emails": "partner@example.com"},
+        follow_redirects=False,
+    )
+    assert removed_cc.status_code == 404
 
 
 def test_card_creation_media_upload_and_range_streaming(client: TestClient) -> None:
@@ -267,12 +269,12 @@ def test_tsv_multi_email_and_cc_upload_and_mail_merge(client: TestClient) -> Non
     assert export_csv_redir.status_code == 303
     assert export_csv_redir.headers["location"] == "/admin/cards/winter-2026/recipients.tsv"
 
-    # Upload Google Sheet TSV export (To\tEmail\tCC\tFamily / Side) with comma-separated Email & CC lists
+    # Upload Google Sheet TSV export (To\tEmail\tCC\tFamily / Side) with per-row comma-separated Email & CC lists
     tsv_bytes = (
         "To\tEmail\tCC\tFamily / Side\n"
         "Aunt Sarah & Uncle Tom\tsarah@example.com, tom@example.com\trsenturia@gmail.com, co@example.com\tPeter\n"
-        "Dear Maya,\tmaya@example.com\trsenturia@gmail.com, co@example.com\tRachel\n"
-        "=EVIL\tevil@example.com\trsenturia@gmail.com, co@example.com\tPeter\n"
+        "Dear Maya,\tmaya@example.com\t\tRachel\n"
+        "=EVIL\tevil@example.com\trsenturia@gmail.com\tPeter\n"
     ).encode("utf-8")
     upload_resp = client.post(
         "/admin/cards/winter-2026/recipients",
@@ -281,11 +283,6 @@ def test_tsv_multi_email_and_cc_upload_and_mail_merge(client: TestClient) -> Non
     )
     assert upload_resp.status_code == 303
 
-    # Uniform multi-value CC from uploaded TSV auto-populates card default CC
-    card_after_upload = client.app.state.store.get_card("winter-2026")
-    assert card_after_upload is not None
-    assert card_after_upload.cc_emails == ["rsenturia@gmail.com", "co@example.com"]
-
     recipients = client.app.state.store.list_recipients("winter-2026")
     sarah = next(r for r in recipients if "sarah@example.com" in r.email)
     maya = next(r for r in recipients if r.email == "maya@example.com")
@@ -293,6 +290,7 @@ def test_tsv_multi_email_and_cc_upload_and_mail_merge(client: TestClient) -> Non
     assert sarah.email_list() == ["sarah@example.com", "tom@example.com"]
     assert sarah.to_line == "Aunt Sarah & Uncle Tom"
     assert sarah.cc_emails == ["rsenturia@gmail.com", "co@example.com"]
+    assert maya.cc_emails == []
     assert sarah.card_salutation() == "Dear Aunt Sarah & Uncle Tom,"
     assert maya.card_salutation() == "Dear Maya,"
 
@@ -338,50 +336,19 @@ def test_tsv_multi_email_and_cc_upload_and_mail_merge(client: TestClient) -> Non
     assert sarah_row["CC"] == "rsenturia@gmail.com, co@example.com"
     assert "/c/winter-2026?t=" in sarah_row["Card Link"]
 
+    maya_row = next(r for r in initial_rows if r["Email"] == "maya@example.com")
+    assert maya_row["CC"] == ""
+
     evil_row = next(r for r in initial_rows if r["Email"] == "evil@example.com")
     assert evil_row["To"].startswith("'")
 
-    # Updating shared CC addresses in Sender Studio updates card & all recipients
-    cc_resp = client.post(
-        "/admin/cards/winter-2026/mail-merge-settings",
-        data={"cc_emails": "partner@example.com, family@example.com"},
-        follow_redirects=False,
-    )
-    assert cc_resp.status_code == 303
-
-    # Verify saving card edits preserves configured cc_emails
-    client.post(
-        "/admin/cards",
-        data={
-            "existing_slug": "winter-2026",
-            "title": "Warmest Wishes",
-            "subtitle": "WINTER 2026",
-            "message": "Updated holiday note.",
-            "signature": "With warmth & joy,",
-            "sender_name": "The Blankbits Family",
-            "theme": "evergreen",
-            "comments_enabled": "1",
-            "allow_photo_download": "1",
-        },
-        follow_redirects=False,
-    )
-    saved_card = client.app.state.store.get_card("winter-2026")
-    assert saved_card is not None
-    assert saved_card.cc_emails == ["partner@example.com", "family@example.com"]
-
-    tsv_resp = client.get("/admin/cards/winter-2026/recipients.tsv")
-    rows = list(csv.DictReader(io.StringIO(tsv_resp.text), delimiter="\t"))
-    assert len(rows) >= 3
-    for row in rows:
-        assert row["CC"] == "partner@example.com, family@example.com"
-
-    # Admin page wires multi-value To & CC into Gmail compose URLs, merge template, and Apps Script
+    # Admin page wires per-recipient TSV To & CC into Gmail compose URLs and reads CC from sheet in Apps Script
     import html
     admin_html = client.get("/admin?card_slug=winter-2026").text
     assert "to=TOM%40example.com%2C+sarah%40example.com" in admin_html
-    assert "cc=partner%40example.com%2C+family%40example.com" in admin_html
-    assert "CC: partner@example.com, family@example.com" in admin_html
-    assert 'const DEFAULT_CC = "partner@example.com, family@example.com";' in html.unescape(admin_html)
+    assert "cc=rsenturia%40gmail.com%2C+co%40example.com" in admin_html
+    assert "DEFAULT_CC" not in html.unescape(admin_html)
+    assert "const cc = ccCol !== -1 ? String(row[ccCol] || '').trim() : '';" in html.unescape(admin_html)
 
 
 def test_guestbook_comments_and_moderation(client: TestClient) -> None:

@@ -94,7 +94,6 @@ class Card(BaseModel):
     video_external_url: Optional[str] = None
     comments_enabled: bool = True
     allow_photo_download: bool = True
-    cc_emails: List[str] = Field(default_factory=list)
     created_at: str = Field(default_factory=utc_now_iso)
     updated_at: str = Field(default_factory=utc_now_iso)
 
@@ -115,9 +114,6 @@ class Card(BaseModel):
 
     def has_video(self) -> bool:
         return bool(self.resolved_video_src())
-
-    def cc_csv_value(self) -> str:
-        return ", ".join(self.cc_emails)
 
 
 class Recipient(BaseModel):
@@ -159,11 +155,8 @@ class Recipient(BaseModel):
             return raw if raw.endswith((",", "!", ":")) else f"{raw},"
         return f"Dear {raw},"
 
-    def effective_cc_emails(self, card_cc: List[str]) -> List[str]:
-        return self.cc_emails if self.cc_emails else card_cc
-
-    def effective_cc_csv(self, card_cc: List[str]) -> str:
-        return ", ".join(self.effective_cc_emails(card_cc))
+    def cc_csv(self) -> str:
+        return ", ".join(self.cc_emails)
 
 
 class Comment(BaseModel):

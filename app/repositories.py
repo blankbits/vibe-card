@@ -55,9 +55,6 @@ class DataStore(Protocol):
     def upsert_recipients(
         self, card_slug: str, entries: Iterable[RecipientEntry]
     ) -> Tuple[int, int]: ...
-    def apply_card_cc_to_recipients(
-        self, card_slug: str, cc_emails: List[str]
-    ) -> None: ...
     def delete_recipient(self, card_slug: str, recipient_id: str) -> None: ...
     def record_receipt(
         self, card_slug: str, token: str, event: str
@@ -212,17 +209,6 @@ class LocalJsonStore:
                     added += 1
             self._save(data)
         return added, updated
-
-    def apply_card_cc_to_recipients(
-        self, card_slug: str, cc_emails: List[str]
-    ) -> None:
-        with self._lock:
-            data = self._load()
-            bucket = data["recipients"].get(card_slug, {})
-            for rec_id, raw in bucket.items():
-                raw["cc_emails"] = list(cc_emails)
-                bucket[rec_id] = raw
-            self._save(data)
 
     def delete_recipient(self, card_slug: str, recipient_id: str) -> None:
         with self._lock:
@@ -433,22 +419,6 @@ class FirestoreStore:
         if ops:
             batch.commit()
         return added, updated
-
-    def apply_card_cc_to_recipients(
-        self, card_slug: str, cc_emails: List[str]
-    ) -> None:
-        col = self._recipients(card_slug)
-        batch = self._client.batch()
-        ops = 0
-        for doc in col.stream():
-            batch.update(doc.reference, {"cc_emails": list(cc_emails)})
-            ops += 1
-            if ops >= 400:
-                batch.commit()
-                batch = self._client.batch()
-                ops = 0
-        if ops:
-            batch.commit()
 
     def delete_recipient(self, card_slug: str, recipient_id: str) -> None:
         self._recipients(card_slug).document(recipient_id).delete()

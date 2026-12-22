@@ -216,28 +216,24 @@ def build_gmail_compose_url(card: Card, recipient: Recipient, personal_url: str)
         "su": subject,
         "body": body,
     }
-    cc_csv = recipient.effective_cc_csv(card.cc_emails)
+    cc_csv = recipient.cc_csv()
     if cc_csv:
         params["cc"] = cc_csv
     return f"https://mail.google.com/mail/?{urlencode(params)}"
 
 
 def build_gmail_merge_template(card: Card) -> str:
-    lines = [f"Subject: {card.title} — {card.subtitle} ({card.sender_name})"]
-    if card.cc_emails:
-        lines.append(f"CC: {card.cc_csv_value()}")
-    lines.extend(
-        [
-            "",
-            "Hi @To,",
-            "",
-            "We sent you a holiday card! Open your personal envelope here:",
-            "@Card Link",
-            "",
-            card.signature,
-            card.sender_name,
-        ]
-    )
+    lines = [
+        f"Subject: {card.title} — {card.subtitle} ({card.sender_name})",
+        "",
+        "Hi @To,",
+        "",
+        "We sent you a holiday card! Open your personal envelope here:",
+        "@Card Link",
+        "",
+        card.signature,
+        card.sender_name,
+    ]
     return "\n".join(lines)
 
 
@@ -245,11 +241,9 @@ def build_apps_script_snippet(card: Card) -> str:
     safe_subject = f"{card.title} — {card.subtitle} ({card.sender_name})".replace('"', '\\"')
     safe_sig = card.signature.replace('"', '\\"')
     safe_sender = card.sender_name.replace('"', '\\"')
-    safe_cc = card.cc_csv_value().replace('"', '\\"')
     return (
         "function sendHolidayCards() {\n"
         "  const DRY_RUN_CREATE_DRAFTS = true; // Set to false to send immediately\n"
-        f'  const DEFAULT_CC = "{safe_cc}"; // Fallback CC if a row has no CC value\n'
         "  const sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();\n"
         "  const rows = sheet.getDataRange().getValues();\n"
         "  const headers = rows[0];\n"
@@ -265,8 +259,7 @@ def build_apps_script_snippet(card: Card) -> str:
         "    const toName = String(row[idx('To')] || 'Friend').trim();\n"
         "    const cardLink = String(row[idx('Card Link')] || '').trim();\n"
         "    const ccCol = idx('CC');\n"
-        "    const rowCc = ccCol !== -1 ? String(row[ccCol] || '').trim() : '';\n"
-        "    const cc = rowCc || DEFAULT_CC;\n"
+        "    const cc = ccCol !== -1 ? String(row[ccCol] || '').trim() : '';\n"
         "    if (!email || !cardLink || row[sentCol]) continue;\n"
         f'    const subject = "{safe_subject}";\n'
         "    const body = [\n"
@@ -609,8 +602,7 @@ def create_app(
     def admin_sample_recipients_tsv(request: Request, slug: str):
         if not auth.is_authenticated(request):
             return RedirectResponse(url="/admin/login", status_code=303)
-        card = data_store.get_card(slug)
-        sample_cc = card.cc_csv_value() if card and card.cc_emails else "partner@example.com, co-sender@example.com"
+        sample_cc = "partner@example.com, co-sender@example.com"
         buf = io.StringIO()
         writer = csv.writer(buf, delimiter="\t", lineterminator="\n")
         writer.writerow(["To", "Email", "CC"])
@@ -656,7 +648,7 @@ def create_app(
                 [
                     tsv_safe(r.envelope_label()),
                     tsv_safe(r.formatted_emails()),
-                    tsv_safe(r.effective_cc_csv(card.cc_emails)),
+                    tsv_safe(r.cc_csv()),
                     personal_url,
                     tsv_safe(card.title),
                     tsv_safe(card.sender_name),
@@ -687,28 +679,6 @@ def create_app(
         if not auth.is_authenticated(request):
             return RedirectResponse(url="/admin/login", status_code=303)
         return RedirectResponse(url=f"/admin/cards/{quote(slug)}/recipients.tsv", status_code=303)
-
-    @application.post("/admin/cards/{slug}/mail-merge-settings")
-    def admin_save_mail_merge_settings(
-        request: Request,
-        slug: str,
-        cc_emails: str = Form(default=""),
-    ):
-        if not auth.is_authenticated(request):
-            return RedirectResponse(url="/admin/login", status_code=303)
-        card = data_store.get_card(slug)
-        if not card:
-            raise HTTPException(status_code=404, detail="Card not found")
-        card.cc_emails = parse_cc_emails(cc_emails)
-        data_store.upsert_card(card)
-        data_store.apply_card_cc_to_recipients(slug, card.cc_emails)
-        count = len(card.cc_emails)
-        msg = (
-            f"Saved+{count}+CC+address{'es' if count != 1 else ''}"
-            if count
-            else "Cleared+CC+addresses"
-        )
-        return RedirectResponse(url=f"/admin?card_slug={quote(slug)}&notice={msg}", status_code=303)
 
     @application.post("/admin/uploads/photo")
     async def admin_upload_photo_immediate(
@@ -858,7 +828,6 @@ def create_app(
             video_external_url=ext_video,
             comments_enabled=comments_enabled == "1",
             allow_photo_download=allow_photo_download == "1",
-            cc_emails=existing.cc_emails if existing else [],
             created_at=existing.created_at if existing else Card(slug=target_slug, title="", message="").created_at,
         )
         data_store.upsert_card(card)
@@ -896,12 +865,6 @@ def create_app(
             entries.extend(parse_recipient_lines(recipient_lines))
 
         added, updated = data_store.upsert_recipients(slug, entries)
-
-        # If the imported TSV defines a uniform CC list and the card doesn't have one yet, adopt it
-        non_empty_ccs = [tuple(e[3]) for e in entries if e[3]]
-        if non_empty_ccs and not card.cc_emails and len(set(non_empty_ccs)) == 1:
-            card.cc_emails = list(non_empty_ccs[0])
-            data_store.upsert_card(card)
 
         if added and updated:
             msg = f"Imported+{added + updated}+recipients+({added}+added,+{updated}+updated)"

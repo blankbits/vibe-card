@@ -229,32 +229,8 @@
             <h3 class="mail-merge-title">Gmail Mail Merge</h3>
           </div>
           <p class="mail-merge-copy">
-            Export your recipient list as a <strong>TSV</strong> with personalized tracked links (<code>To</code>, <code>Email</code>, <code>CC</code>, <code>Card Link</code>) ready for Google Sheets + Gmail Mail Merge, or click <strong>Gmail</strong> beside any person below to open a pre-filled draft. Both <code>Email</code> and <code>CC</code> accept comma-separated multiple addresses.
+            Export your recipient list as a <strong>TSV</strong> with personalized tracked links (<code>To</code>, <code>Email</code>, <code>CC</code>, <code>Card Link</code>) ready for Google Sheets + Gmail Mail Merge, or click <strong>Gmail</strong> beside any person below to open a pre-filled draft. Provide any <code>CC</code> addresses in your TSV upload (both <code>Email</code> and <code>CC</code> accept comma-separated multiple addresses).
           </p>
-
-          <!-- Configurable CC list attached to every email -->
-          <form action="/admin/cards/{{ active_card.slug }}/mail-merge-settings" method="post" class="cc-form">
-            <div class="field-row">
-              <label for="cc-emails-input">CC on Every Email (comma-separated multiple addresses)</label>
-              <div class="cc-input-row">
-                <input
-                  id="cc-emails-input"
-                  name="cc_emails"
-                  type="text"
-                  value="{{ active_card.cc_csv_value() }}"
-                  placeholder="partner@example.com, co-sender@example.com"
-                />
-                <button type="submit" id="save-cc-btn" class="admin-btn-dark">Save CCs</button>
-              </div>
-            </div>
-            {% if active_card.cc_emails %}
-              <div class="cc-pill-list" aria-label="Configured CC addresses">
-                {% for cc in active_card.cc_emails %}
-                  <span class="cc-pill">CC: {{ cc }}</span>
-                {% endfor %}
-              </div>
-            {% endif %}
-          </form>
 
           <div class="mail-merge-actions">
             <a
@@ -286,8 +262,8 @@
             <summary>How to mail-merge in Gmail (Workspace or free @gmail.com)</summary>
             <ol class="merge-steps">
               <li><strong>Download the TSV</strong> above and import it into a new Google Sheet (<em>File &rarr; Import</em>). Comma-separated multiple addresses in <code>Email</code> and <code>CC</code> stay cleanly separated from tab columns.</li>
-              <li><strong>Google Workspace Gmail:</strong> Click <em>Compose</em> &rarr; enable the <em>Mail Merge</em> icon in the <em>To</em> field &rarr; <em>Add from a spreadsheet</em> &rarr; select your Sheet.{% if active_card.cc_emails %} Paste <code>{{ active_card.cc_csv_value() }}</code> in Gmail's <em>Cc</em> field (Gmail applies it to every merged email).{% endif %} Then paste the template below (<code>@To</code> and <code>@Card Link</code> fill automatically).</li>
-              <li><strong>Free personal @gmail.com:</strong> In your imported Google Sheet, open <em>Extensions &rarr; Apps Script</em>, paste the Apps Script below, and run <code>sendHolidayCards</code>. Comma-separated multiple recipients in <code>Email</code> and <code>CC</code> are sent automatically, and it creates Gmail drafts first by default (<code>DRY_RUN_CREATE_DRAFTS = true</code>).</li>
+              <li><strong>Google Workspace Gmail:</strong> Click <em>Compose</em> &rarr; enable the <em>Mail Merge</em> icon in the <em>To</em> field &rarr; <em>Add from a spreadsheet</em> &rarr; select your Sheet. Then paste the template below (<code>@To</code> and <code>@Card Link</code> fill automatically).</li>
+              <li><strong>Free personal @gmail.com:</strong> In your imported Google Sheet, open <em>Extensions &rarr; Apps Script</em>, paste the Apps Script below, and run <code>sendHolidayCards</code>. Comma-separated multiple recipients in each row's <code>Email</code> and <code>CC</code> columns are applied automatically, and it creates Gmail drafts first by default (<code>DRY_RUN_CREATE_DRAFTS = true</code>).</li>
             </ol>
             <pre id="gmail-merge-template-code" class="merge-code">{{ gmail_merge_template }}</pre>
             <pre id="apps-script-code" class="merge-code">{{ apps_script_snippet }}</pre>
@@ -327,7 +303,7 @@
             <tbody>
               {% for row in recipient_rows %}
                 {% set r = row.recipient %}
-                {% set row_cc = r.effective_cc_csv(active_card.cc_emails) %}
+                {% set row_cc = r.cc_csv() %}
                 <tr>
                   <td>
                     <div class="rec-name">{{ r.envelope_label() }}</div>
@@ -395,7 +371,7 @@
       <section class="admin-panel">
         <p class="admin-eyebrow">Next Step</p>
         <h2 class="panel-title">Save your card first</h2>
-        <p class="admin-subtext">Once you create the card on the left, you can upload your recipient TSV (with <code>To</code>, <code>Email</code>, and optional <code>CC</code> columns &mdash; comma-separated multiple addresses supported), configure CC addresses, export for Gmail Mail Merge, and watch read receipts roll in here.</p>
+        <p class="admin-subtext">Once you create the card on the left, you can upload your recipient TSV (with <code>To</code>, <code>Email</code>, and optional <code>CC</code> columns &mdash; comma-separated multiple addresses supported), export for Gmail Mail Merge, and watch read receipts roll in here.</p>
       </section>
       {% endif %}
     </div>

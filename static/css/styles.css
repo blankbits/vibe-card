@@ -1619,39 +1619,6 @@ body.page-admin {
   color: var(--admin-muted);
 }
 
-.cc-form {
-  margin-bottom: 14px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--gold-hairline-soft);
-}
-
-.cc-input-row {
-  display: flex;
-  gap: 8px;
-  align-items: stretch;
-}
-
-.cc-input-row input[type="text"] {
-  flex: 1;
-}
-
-.cc-pill-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 8px;
-}
-
-.cc-pill {
-  font-size: 0.74rem;
-  font-weight: 500;
-  background: #f5ecda;
-  color: #654d1b;
-  border: 1px solid var(--gold-hairline);
-  padding: 3px 9px;
-  border-radius: 999px;
-}
-
 .label-with-action {
   display: flex;
   align-items: baseline;
