@@ -319,6 +319,8 @@ def test_card_creation_media_upload_and_range_streaming(client: TestClient) -> N
     assert card_page.status_code == 200
     assert "Happy New Year" in card_page.text
     assert "Video Greeting Below" in card_page.text
+    assert "Be the first to sign the guestbook." in card_page.text
+    assert "holiday guestbook" not in card_page.text.lower()
 
     card = client.app.state.store.get_card("new-year-2027")
     assert card is not None
