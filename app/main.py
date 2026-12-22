@@ -645,19 +645,7 @@ def create_app(
         recipients = data_store.list_recipients(slug)
         buf = io.StringIO()
         writer = csv.writer(buf, delimiter="\t", lineterminator="\n")
-        writer.writerow(
-            [
-                "To",
-                "Email",
-                "CC",
-                "Card Link",
-                "Card Title",
-                "Sender Name",
-                "Opened",
-                "Open Count",
-                "Video Watched",
-            ]
-        )
+        writer.writerow(["To", "Email", "CC", "Card Link"])
         for r in recipients:
             personal_url = f"{base}/c/{slug}?t={r.token}"
             writer.writerow(
@@ -666,11 +654,6 @@ def create_app(
                     tsv_safe(r.formatted_emails()),
                     tsv_safe(r.cc_csv()),
                     personal_url,
-                    tsv_safe(card.title),
-                    tsv_safe(card.sender_name),
-                    "Yes" if r.open_count > 0 else "No",
-                    r.open_count,
-                    "Yes" if r.video_watch_count > 0 else "No",
                 ]
             )
 

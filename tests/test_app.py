@@ -524,7 +524,7 @@ def test_tsv_multi_email_and_cc_upload_and_mail_merge(client: TestClient) -> Non
     assert "text/tab-separated-values" in initial_tsv.headers["content-type"]
     assert "winter-2026-gmail-mail-merge.tsv" in initial_tsv.headers["content-disposition"]
     initial_rows = list(csv.DictReader(io.StringIO(initial_tsv.text), delimiter="\t"))
-    assert list(initial_rows[0].keys())[:4] == ["To", "Email", "CC", "Card Link"]
+    assert list(initial_rows[0].keys()) == ["To", "Email", "CC", "Card Link"]
     sarah_row = next(r for r in initial_rows if "sarah@example.com" in r["Email"])
     assert sarah_row["To"] == "Sarah & Tom"
     assert sarah_row["Email"] == "TOM@example.com, sarah@example.com"
