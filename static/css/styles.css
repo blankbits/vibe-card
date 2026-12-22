@@ -40,17 +40,6 @@
   --danger: #9e2a2b;
 }
 
-body.theme-crimson {
-  --bg-top: #2c0f15;
-  --bg-bottom: #471822;
-  --bg-glow: rgba(218, 184, 117, 0.22);
-  --envelope-body: #551d29;
-  --envelope-flap: #642331;
-  --envelope-liner: #e7d2a4;
-  --wax-bg: radial-gradient(circle at 32% 28%, #dfbf7f, #ae8740 64%, #7a5b24);
-  --paper: #fdfaf3;
-}
-
 body.theme-winter-sky {
   --bg-top: #101b29;
   --bg-bottom: #1d3147;

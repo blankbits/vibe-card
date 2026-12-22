@@ -101,6 +101,7 @@ def test_home_seeds_demo_card_and_has_snowflake_no_vibe_card_branding(client: Te
     assert 'class="theme-picker-row"' in admin_page.text
     assert 'id="theme-swatch-preview"' in admin_page.text
     assert ">Evergreen &amp; Champagne Gold<" in admin_page.text
+    assert "Crimson &amp; Ivory" not in admin_page.text
     assert "Deep forest pine envelope" not in admin_page.text
     assert 'class="admin-stack"' in admin_page.text
     assert 'class="admin-grid"' not in admin_page.text
@@ -311,7 +312,7 @@ def test_card_creation_media_upload_and_range_streaming(client: TestClient) -> N
             "message": "Cheers to a wonderful year ahead!\n\nSee you soon.",
             "signature": "Warmly,",
             "sender_name": "Peter",
-            "theme": "crimson",
+            "theme": "winter-sky",
             "comments_enabled": "1",
         },
         files={

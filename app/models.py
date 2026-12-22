@@ -18,16 +18,6 @@ THEMES: dict[str, dict[str, object]] = {
             "paper": "#fbf8f1",
         },
     },
-    "crimson": {
-        "label": "Crimson & Ivory",
-        "description": "Rich burgundy stationery, embossed gold accents, warm linen card.",
-        "swatches": {
-            "bg": "linear-gradient(135deg, #2c0f15, #471822)",
-            "envelope": "#551d29",
-            "seal": "radial-gradient(circle at 32% 28%, #dfbf7f, #ae8740 64%, #7a5b24)",
-            "paper": "#fdfaf3",
-        },
-    },
     "winter-sky": {
         "label": "Winter Twilight",
         "description": "Deep slate-blue envelope, brushed silver-gold seal, crisp snow paper.",
