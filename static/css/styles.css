@@ -1283,20 +1283,11 @@ body.page-admin {
   text-decoration: none;
 }
 
-.admin-pencil {
+.admin-home-icon {
   width: 24px;
   height: 24px;
   color: var(--gold-deep);
   display: block;
-}
-
-.login-emblem {
-  margin-bottom: 10px;
-}
-
-.login-emblem .admin-pencil {
-  width: 30px;
-  height: 30px;
 }
 
 .storage-pill {

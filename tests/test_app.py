@@ -47,6 +47,8 @@ def test_home_seeds_demo_card_and_has_snowflake_no_vibe_card_branding(client: Te
     assert "Warmest Wishes" in home.text
     assert "/c/winter-2026" in home.text
     assert "brand-home-icon" in home.text
+    assert "%3Crect x='4' y='12' width='56' height='40'" in home.text
+    assert "%3Ctext" not in home.text.lower()
     assert "vibe card" not in home.text.lower()
 
     card_page = client.get("/c/winter-2026")
@@ -57,9 +59,9 @@ def test_home_seeds_demo_card_and_has_snowflake_no_vibe_card_branding(client: Te
 
     login_page = client.get("/admin/login")
     assert login_page.status_code == 200
-    assert "admin-pencil" in login_page.text
-    assert "Sender Studio" in login_page.text
+    assert "admin-pencil" not in login_page.text
     assert "admin-snowflake" not in login_page.text
+    assert "Sender Studio" not in login_page.text
     assert "Holiday Card Studio" not in login_page.text
     assert "vibe card" not in login_page.text.lower()
 
@@ -67,7 +69,8 @@ def test_home_seeds_demo_card_and_has_snowflake_no_vibe_card_branding(client: Te
     admin_page = client.get("/admin")
     assert admin_page.status_code == 200
     assert "Sender Studio" in admin_page.text
-    assert "admin-pencil" in admin_page.text
+    assert "admin-home-icon" in admin_page.text
+    assert "admin-pencil" not in admin_page.text
     assert "admin-snowflake" not in admin_page.text
     assert "Holiday Card Studio" not in admin_page.text
     assert "vibe card" not in admin_page.text.lower()
