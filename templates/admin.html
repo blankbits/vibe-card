@@ -101,24 +101,22 @@
               pattern="[a-z0-9]+(-[a-z0-9]+)*"
               title="Lowercase letters, numbers, and single hyphens only (e.g. winter-2026)."
               value="{{ '' if creating_new else active_card.url_name() }}"
-              placeholder="e.g. winter-2026"
             />
-            <small class="field-hint">Exact URL path (<code>/c/...</code>) &mdash; lowercase letters, numbers, and hyphens only.</small>
           </div>
           <div class="field-row">
             <label for="card-title">Card Headline</label>
-            <input id="card-title" name="title" type="text" required value="{{ '' if creating_new else active_card.title }}" placeholder="Warmest Wishes" />
+            <input id="card-title" name="title" type="text" required value="{{ '' if creating_new else active_card.title }}" />
           </div>
         </div>
 
         <div class="field-row">
           <label for="card-intro-text">Landing Page Intro (shown on the home page next to the preview photo)</label>
-          <textarea id="card-intro-text" name="intro_text" rows="3" placeholder="A personal holiday card from ... Open the wax-sealed envelope to read this year's note and sign the family &amp; friends guestbook.">{{ '' if creating_new else active_card.resolved_intro_text() }}</textarea>
+          <textarea id="card-intro-text" name="intro_text" rows="3">{{ '' if creating_new else active_card.resolved_intro_text() }}</textarea>
         </div>
 
         <div class="field-row">
           <label for="card-message">Personal Note (shown directly below the photo)</label>
-          <textarea id="card-message" name="message" rows="6" required placeholder="Write your message for friends and family...">{{ '' if creating_new else active_card.message }}</textarea>
+          <textarea id="card-message" name="message" rows="6" required>{{ '' if creating_new else active_card.message }}</textarea>
         </div>
 
         <div class="two-col">
@@ -205,7 +203,6 @@
               id="video-external-url"
               name="video_external_url"
               type="url"
-              placeholder="https://example.com/holiday-greeting.mp4"
               value="{{ '' if creating_new else (active_card.video_external_url or '') }}"
             />
           </div>
@@ -295,9 +292,6 @@
               required
               maxlength="4000"
             >{{ active_card.resolved_email_body() }}</textarea>
-            <small class="field-hint">
-              Supports <code>&#123;&#123;To&#125;&#125;</code> and requires <code>&#123;&#123;Card Link&#125;&#125;</code>. Edits validate and update the Apps Script live below.
-            </small>
           </div>
 
           <p id="email-template-error" class="upload-status is-error hidden" role="alert" aria-live="polite"></p>
@@ -329,7 +323,7 @@
           <ol class="merge-steps">
             <li><strong>Download the TSV</strong> above and import it into a new Google Sheet (<em>File &rarr; Import &rarr; Upload</em>, separator type <strong>Tab</strong>). Comma-separated multiple addresses in <code>Email</code> and <code>CC</code> stay cleanly inside their columns.</li>
             <li><strong>Add the Apps Script:</strong> Customize the <em>Email Subject</em> and <em>Email Body</em> above (the script updates live), then open <em>Extensions &rarr; Apps Script</em> in your Google Sheet, paste the copied script, and click <strong>Save</strong>.</li>
-            <li><strong>Preview sample drafts:</strong> Click <strong>Run</strong> (<code>sendHolidayCards</code>) and authorize Sheets &amp; Gmail access. With <code>DRY_RUN_CREATE_DRAFTS = true</code>, it creates 3 sample drafts in your Gmail <em>Drafts</em> folder (and marks those rows <code>Drafted</code>) without sending anything.</li>
+            <li><strong>Preview sample drafts:</strong> Click <strong>Run</strong> (<code>sendCards</code>) and authorize Sheets &amp; Gmail access. With <code>DRY_RUN_CREATE_DRAFTS = true</code>, it creates 3 sample drafts in your Gmail <em>Drafts</em> folder (and marks those rows <code>Drafted</code>) without sending anything.</li>
             <li><strong>Send to everyone:</strong> Check the sample drafts in Gmail (and delete them if you like), then set <code>DRY_RUN_CREATE_DRAFTS = false</code>, click <strong>Save</strong>, and click <strong>Run</strong> again. Every row (including rows marked <code>Drafted</code>) is sent from your personal Gmail with its <code>To</code>, <code>Email</code>, <code>CC</code>, and unique <code>Card Link</code>, and stamped <code>Sent ...</code> in <code>Email Sent</code> so re-running never double-sends.</li>
           </ol>
           <pre id="apps-script-code" class="merge-code">{{ apps_script_snippet }}</pre>
@@ -351,7 +345,6 @@
             id="recipient-lines"
             name="recipient_lines"
             rows="3"
-            placeholder="To&#9;Email&#9;CC&#10;Aunt Sarah &amp; Uncle Tom&#9;sarah@example.com, tom@example.com&#9;rsenturia@gmail.com&#10;Maya&#9;maya@example.com&#9;rsenturia@gmail.com, peter@example.com"
           ></textarea>
         </div>
         <button type="submit" id="add-recipients-btn" class="admin-btn-dark">Import TSV &amp; Generate Personal Links</button>

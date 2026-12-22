@@ -235,7 +235,7 @@ def build_apps_script_snippet(card: Card) -> str:
         .replace("\u2029", "\\u2029")
     )
     return (
-        "function sendHolidayCards() {\n"
+        "function sendCards() {\n"
         "  // 1) Leave true to preview sample drafts in Gmail; change to false to send.\n"
         "  const DRY_RUN_CREATE_DRAFTS = true;\n"
         "  const DRY_RUN_LIMIT = 3; // Sample drafts to create in dry run (0 = all rows)\n"

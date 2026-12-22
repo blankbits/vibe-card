@@ -808,7 +808,7 @@
     };
 
     const buildAppsScript = (subject, body) => [
-      "function sendHolidayCards() {",
+      "function sendCards() {",
       "  // 1) Leave true to preview sample drafts in Gmail; change to false to send.",
       "  const DRY_RUN_CREATE_DRAFTS = true;",
       "  const DRY_RUN_LIMIT = 3; // Sample drafts to create in dry run (0 = all rows)",

@@ -715,6 +715,12 @@ def test_email_template_edit_validation_and_apps_script_generation(client: TestC
 
     client.get("/")  # seed winter-2026
 
+    # Forms across login, card guestbook, and Sender Studio have no placeholder or field-hint text
+    for page_url in ("/admin/login", "/c/winter-2026"):
+        page_html = client.get(page_url).text
+        assert "placeholder=" not in page_html
+        assert "field-hint" not in page_html
+
     # Unauthenticated save redirects to login
     unauth = client.post(
         "/admin/cards/winter-2026/email-template",
@@ -728,6 +734,26 @@ def test_email_template_edit_validation_and_apps_script_generation(client: TestC
     assert unauth.headers["location"] == "/admin/login"
 
     login_admin(client)
+
+    # Default email text in Apps Script is simple and agnostic to occasion or sender
+    default_admin_html = client.get("/admin?card_slug=winter-2026").text
+    assert "placeholder=" not in default_admin_html
+    assert "field-hint" not in default_admin_html
+    default_unescaped = html.unescape(default_admin_html)
+    assert "function sendCards()" in default_unescaped
+    assert "sendHolidayCards" not in default_unescaped
+    assert 'const EMAIL_SUBJECT = "You\'ve received a card";' in default_unescaped
+    assert (
+        'const EMAIL_BODY_TEMPLATE = "Hi {{To}},\\n\\nYou\'ve received a card! Open it here:\\n{{Card Link}}";'
+        in default_unescaped
+    )
+    default_card = client.app.state.store.get_card("winter-2026")
+    assert default_card is not None
+    assert "holiday" not in default_card.resolved_email_subject().lower()
+    assert "holiday" not in default_card.resolved_email_body().lower()
+    assert "With warmth" not in default_card.resolved_email_body()
+    assert default_card.sender_name not in default_card.resolved_email_subject()
+    assert default_card.sender_name not in default_card.resolved_email_body()
 
     # Invalid submissions redirect with error and do not persist
     for bad_subject, bad_body in [

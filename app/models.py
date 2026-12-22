@@ -182,7 +182,7 @@ class Card(BaseModel):
         return bool(self.resolved_video_src())
 
     def default_email_subject(self) -> str:
-        return f"{self.title} — {self.sender_name}"
+        return "You've received a card"
 
     def resolved_email_subject(self) -> str:
         return self.email_subject.strip() or self.default_email_subject()
@@ -190,10 +190,8 @@ class Card(BaseModel):
     def default_email_body(self) -> str:
         return (
             "Hi {{To}},\n\n"
-            "We sent you a holiday card! Open your personal envelope here:\n"
-            "{{Card Link}}\n\n"
-            f"{self.signature}\n"
-            f"{self.sender_name}"
+            "You've received a card! Open it here:\n"
+            "{{Card Link}}"
         )
 
     def resolved_email_body(self) -> str:
