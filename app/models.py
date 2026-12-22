@@ -34,7 +34,7 @@ def utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-CARD_NAME_RE = re.compile(r"^[A-Za-z0-9]+(?:[ -][A-Za-z0-9]+)*$")
+CARD_NAME_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 
 
 def is_valid_card_name(value: str) -> bool:
@@ -91,7 +91,7 @@ def strip_salutation_prefix(value: str) -> str:
 class Card(BaseModel):
     slug: str
     title: str
-    subtitle: str = "WINTER 2026"
+    subtitle: str = "winter-2026"
     message: str
     signature: str = "With love,"
     sender_name: str = "The Blankbits Family"
@@ -106,6 +106,9 @@ class Card(BaseModel):
     previous_slugs: List[str] = Field(default_factory=list)
     created_at: str = Field(default_factory=utc_now_iso)
     updated_at: str = Field(default_factory=utc_now_iso)
+
+    def url_name(self) -> str:
+        return self.subtitle if is_valid_card_name(self.subtitle) else self.slug
 
     def resolved_photo_src(self) -> str:
         if self.photo_key:

@@ -57,7 +57,7 @@
           value="{{ c.slug }}"
           {% if active_card and active_card.slug == c.slug and not creating_new %}selected{% endif %}
         >
-          {{ c.subtitle }}
+          {{ c.url_name() }}
         </option>
       {% endfor %}
     </select>
@@ -90,27 +90,11 @@
     <section class="admin-panel">
       <div class="panel-header">
         <h1 class="panel-title">{% if creating_new %}New Holiday Card{% else %}Card Content{% endif %}</h1>
-        {% if active_card and not creating_new %}
-          <code class="slug-badge">/c/{{ active_card.slug }}</code>
-        {% endif %}
       </div>
 
       <form action="/admin/cards" method="post" enctype="multipart/form-data" class="admin-form">
         {% if active_card and not creating_new %}
           <input type="hidden" name="existing_slug" value="{{ active_card.slug }}" />
-        {% else %}
-          <div class="field-row">
-            <label for="card-slug">URL Slug</label>
-            <input
-              id="card-slug"
-              name="slug"
-              type="text"
-              maxlength="48"
-              pattern="[A-Za-z0-9]+([ \-][A-Za-z0-9]+)*"
-              title="Use only letters, numbers, spaces, or single hyphens (1-48 characters, no punctuation or symbols)."
-              placeholder="Auto-generated from Card Name (optional)"
-            />
-          </div>
         {% endif %}
 
         <div class="two-col">
@@ -122,12 +106,12 @@
               type="text"
               required
               maxlength="48"
-              pattern="[A-Za-z0-9]+([ \-][A-Za-z0-9]+)*"
-              title="Use only letters, numbers, spaces, or single hyphens (1-48 characters, no punctuation or symbols) so it works cleanly in the card URL."
-              value="{{ 'WINTER 2026' if creating_new else active_card.subtitle }}"
-              placeholder="e.g. Winter 2026"
+              pattern="[a-z0-9]+(-[a-z0-9]+)*"
+              title="Lowercase letters, numbers, and single hyphens only (e.g. winter-2026)."
+              value="{{ '' if creating_new else active_card.url_name() }}"
+              placeholder="e.g. winter-2026"
             />
-            <small class="field-hint">Used for the card URL (<code>/c/...</code>) &mdash; letters, numbers, spaces, and single hyphens only.</small>
+            <small class="field-hint">Exact URL path (<code>/c/...</code>) &mdash; lowercase letters, numbers, and hyphens only.</small>
           </div>
           <div class="field-row">
             <label for="card-title">Card Headline</label>
@@ -260,7 +244,7 @@
           <h3 class="mail-merge-title">Gmail Mail Merge</h3>
         </div>
         <p class="mail-merge-copy">
-          Export your recipient list as a <strong>TSV</strong> with personalized tracked links (<code>To</code>, <code>Email</code>, <code>CC</code>, <code>Card Link</code>) ready for Google Sheets + Gmail Mail Merge, or click <strong>Gmail</strong> beside any person below to open a pre-filled draft. Provide any <code>CC</code> addresses in your TSV upload (both <code>Email</code> and <code>CC</code> accept comma-separated multiple addresses).
+          Export your recipient list as a <strong>TSV</strong> with personalized tracked links (<code>To</code>, <code>Email</code>, <code>CC</code>, <code>Card Link</code>) ready for Google Sheets + Gmail Mail Merge. Provide any <code>CC</code> addresses in your TSV upload (both <code>Email</code> and <code>CC</code> accept comma-separated multiple addresses).
         </p>
 
         <div class="mail-merge-actions">
@@ -293,7 +277,7 @@
         </details>
       </div>
 
-      <form action="/admin/cards/{{ active_card.slug }}/recipients" method="post" enctype="multipart/form-data" class="admin-form compact-form">
+      <form action="/admin/cards/{{ active_card.slug }}/recipients" method="post" enctype="multipart/form-data" class="admin-form">
         <div class="field-row">
           <div class="label-with-action">
             <label for="tsv-file">Upload Recipient TSV (expects <code>To</code> &amp; <code>Email</code>, optional <code>CC</code> &mdash; comma-separated multiple emails supported; extra columns ignored)</label>
@@ -313,42 +297,6 @@
         </div>
         <button type="submit" id="add-recipients-btn" class="admin-btn-dark">Import TSV &amp; Generate Personal Links</button>
       </form>
-
-      <div class="table-wrap">
-        <table class="receipt-table" id="recipients-table">
-          <thead>
-            <tr>
-              <th>To &amp; Email</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for row in recipient_rows %}
-              {% set r = row.recipient %}
-              {% set row_cc = r.cc_csv() %}
-              <tr>
-                <td>
-                  <div class="rec-name">{{ r.envelope_label() }}</div>
-                  {% if r.email %}<div class="rec-email">{{ r.formatted_emails() }}</div>{% endif %}
-                  {% if row_cc %}<div class="rec-to">CC: {{ row_cc }}</div>{% endif %}
-                </td>
-                <td class="rec-actions">
-                  <a href="{{ row.gmail_url }}" target="_blank" rel="noopener" class="mini-btn gmail-mini-btn" title="Compose personalized email in Gmail">Gmail &nearr;</a>
-                  <button type="button" class="mini-btn copy-link-btn" data-copy-url="{{ row.personal_url }}">Copy Link</button>
-                  <a href="/c/{{ active_card.slug }}?t={{ r.token }}" target="_blank" rel="noopener" class="mini-btn">Open</a>
-                  <form action="/admin/cards/{{ active_card.slug }}/recipients/{{ r.id }}/delete" method="post" class="inline-form">
-                    <button type="submit" class="mini-btn danger-btn" aria-label="Remove {{ r.name }}">&times;</button>
-                  </form>
-                </td>
-              </tr>
-            {% else %}
-              <tr>
-                <td colspan="2" class="empty-cell">Upload or paste a recipient TSV above to generate tracked links and Gmail mail merge rows.</td>
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
     </section>
 
     <!-- Section 3: Comments -->
@@ -391,15 +339,18 @@
               <th>Recipient</th>
               <th>Card Opened</th>
               <th>Video Watched</th>
+              <th>Actions</th>
             </tr>
           </thead>
           <tbody>
             {% for row in recipient_rows %}
               {% set r = row.recipient %}
+              {% set row_cc = r.cc_csv() %}
               <tr>
                 <td>
                   <div class="rec-name">{{ r.envelope_label() }}</div>
                   {% if r.email %}<div class="rec-email">{{ r.formatted_emails() }}</div>{% endif %}
+                  {% if row_cc %}<div class="rec-to">CC: {{ row_cc }}</div>{% endif %}
                 </td>
                 <td>
                   {% if r.open_count > 0 %}
@@ -417,10 +368,18 @@
                     <span class="rec-time">&mdash;</span>
                   {% endif %}
                 </td>
+                <td class="rec-actions">
+                  <a href="{{ row.gmail_url }}" target="_blank" rel="noopener" class="mini-btn gmail-mini-btn" title="Compose personalized email in Gmail">Gmail &nearr;</a>
+                  <button type="button" class="mini-btn copy-link-btn" data-copy-url="{{ row.personal_url }}">Copy Link</button>
+                  <a href="/c/{{ active_card.slug }}?t={{ r.token }}" target="_blank" rel="noopener" class="mini-btn">Open</a>
+                  <form action="/admin/cards/{{ active_card.slug }}/recipients/{{ r.id }}/delete" method="post" class="inline-form">
+                    <button type="submit" class="mini-btn danger-btn" aria-label="Remove {{ r.name }}">&times;</button>
+                  </form>
+                </td>
               </tr>
             {% else %}
               <tr>
-                <td colspan="3" class="empty-cell">No recipients yet. Import a recipient TSV above to start tracking read receipts.</td>
+                <td colspan="4" class="empty-cell">No recipients yet. Import a recipient TSV above to start tracking read receipts.</td>
               </tr>
             {% endfor %}
           </tbody>

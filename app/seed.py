@@ -14,7 +14,7 @@ def ensure_demo_card(store: DataStore) -> Card:
     demo = Card(
         slug=DEMO_SLUG,
         title="Warmest Wishes",
-        subtitle="WINTER 2026",
+        subtitle="winter-2026",
         message=(
             "Wishing you a cozy, laughter-filled holiday season and a bright start to the new year.\n\n"
             "This past year brought so many small adventures, late dinners, and moments we are grateful "

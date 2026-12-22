@@ -46,6 +46,8 @@ def test_home_seeds_demo_card_and_has_snowflake_no_vibe_card_branding(client: Te
     assert home.status_code == 200
     assert "Warmest Wishes" in home.text
     assert "/c/winter-2026" in home.text
+    assert ">Open Card<" in home.text
+    assert "Open Holiday Card" not in home.text
     assert "brand-home-icon" in home.text
     assert "%3Crect x='4' y='12' width='56' height='40' rx='6' fill='%237ba8cc' stroke='%23e6eef5'" in home.text
     assert "%3Ctext" not in home.text.lower()
@@ -89,11 +91,12 @@ def test_home_seeds_demo_card_and_has_snowflake_no_vibe_card_branding(client: Te
     assert "Card Content &amp; Media" not in admin_page.text
     assert "Personalized Links &amp; Read Receipts" not in admin_page.text
     assert '<h1 class="panel-title">Card Content</h1>' in admin_page.text
+    assert '<code class="slug-badge">/c/winter-2026</code>' not in admin_page.text
     assert 'id="card-switcher-select"' in admin_page.text
-    assert "WINTER 2026" in admin_page.text
+    assert "winter-2026" in admin_page.text
     assert 'class="admin-stack"' in admin_page.text
     assert 'class="admin-grid"' not in admin_page.text
-    assert 'id="recipients-table"' in admin_page.text
+    assert 'id="recipients-table"' not in admin_page.text
     assert 'id="read-receipts-panel"' in admin_page.text
     assert 'id="receipt-tracking-table"' in admin_page.text
     assert admin_page.text.index('id="comments-panel"') < admin_page.text.index('id="read-receipts-panel"')
@@ -104,7 +107,7 @@ def test_home_seeds_demo_card_and_has_snowflake_no_vibe_card_branding(client: Te
         "/admin/cards",
         data={
             "existing_slug": "winter-2026",
-            "subtitle": "Winter 2026",
+            "subtitle": "winter-2026",
             "title": "Warmest Wishes",
             "intro_text": "Welcome to our annual family card archive — open the envelope below!",
             "message": "Happy holidays!",
@@ -125,11 +128,15 @@ def test_home_seeds_demo_card_and_has_snowflake_no_vibe_card_branding(client: Te
 def test_renaming_card_name_updates_url_and_validates_url_format(client: TestClient) -> None:
     from app.models import is_valid_card_name
 
-    assert is_valid_card_name("Winter 2026") is True
+    assert is_valid_card_name("winter-2026") is True
     assert is_valid_card_name("new-year-2027") is True
-    assert is_valid_card_name("Holidays 2026!") is False
+    assert is_valid_card_name("spring2027") is True
+    assert is_valid_card_name("Winter 2026") is False
+    assert is_valid_card_name("Winter-2026") is False
+    assert is_valid_card_name("winter 2026") is False
+    assert is_valid_card_name("holidays-2026!") is False
     assert is_valid_card_name("2026/2027") is False
-    assert is_valid_card_name("Holiday & New Year") is False
+    assert is_valid_card_name("holiday_2026") is False
     assert is_valid_card_name("-leading-hyphen") is False
     assert is_valid_card_name("double--hyphen") is False
     assert is_valid_card_name("   ") is False
@@ -137,28 +144,29 @@ def test_renaming_card_name_updates_url_and_validates_url_format(client: TestCli
     login_admin(client)
     client.get("/")  # seed winter-2026
 
-    # Invalid Card Name is rejected without mutating or renaming the card
-    bad_resp = client.post(
-        "/admin/cards",
-        data={
-            "existing_slug": "winter-2026",
-            "subtitle": "Holidays 2026! / Party",
-            "title": "Happy Holidays",
-            "intro_text": "Open our card!",
-            "message": "Warm wishes!",
-            "signature": "With love,",
-            "sender_name": "The Brandt & Senturia Family",
-            "theme": "frost-blue",
-            "comments_enabled": "1",
-            "allow_photo_download": "1",
-        },
-        follow_redirects=False,
-    )
-    assert bad_resp.status_code == 303
-    assert "error=" in bad_resp.headers["location"]
-    unchanged = client.app.state.store.get_card("winter-2026")
-    assert unchanged is not None
-    assert unchanged.subtitle == "WINTER 2026"
+    # Invalid Card Name (uppercase / spaces / punctuation) is rejected without mutating or renaming the card
+    for bad_name in ("Holidays 2026", "Winter-2026", "holidays-2026!"):
+        bad_resp = client.post(
+            "/admin/cards",
+            data={
+                "existing_slug": "winter-2026",
+                "subtitle": bad_name,
+                "title": "Happy Holidays",
+                "intro_text": "Open our card!",
+                "message": "Warm wishes!",
+                "signature": "With love,",
+                "sender_name": "The Brandt & Senturia Family",
+                "theme": "frost-blue",
+                "comments_enabled": "1",
+                "allow_photo_download": "1",
+            },
+            follow_redirects=False,
+        )
+        assert bad_resp.status_code == 303
+        assert "error=" in bad_resp.headers["location"]
+        unchanged = client.app.state.store.get_card("winter-2026")
+        assert unchanged is not None
+        assert unchanged.subtitle == "winter-2026"
 
     err_page = client.get(bad_resp.headers["location"])
     assert "admin-notice-error" in err_page.text
@@ -176,12 +184,12 @@ def test_renaming_card_name_updates_url_and_validates_url_format(client: TestCli
         data={"author_name": "Aunt Clara", "body": "Lovely photo!", "token": clara.token},
     )
 
-    # Rename Card Name (subtitle) from WINTER 2026 -> Holidays 2026
+    # Rename Card Name (subtitle) from winter-2026 -> holidays-2026
     rename_resp = client.post(
         "/admin/cards",
         data={
             "existing_slug": "winter-2026",
-            "subtitle": "Holidays 2026",
+            "subtitle": "holidays-2026",
             "title": "Happy Holidays",
             "intro_text": "Open our card!",
             "message": "Warm wishes!",
@@ -200,7 +208,7 @@ def test_renaming_card_name_updates_url_and_validates_url_format(client: TestCli
     assert client.app.state.store.get_card("winter-2026") is None
     renamed = client.app.state.store.get_card("holidays-2026")
     assert renamed is not None
-    assert renamed.subtitle == "Holidays 2026"
+    assert renamed.subtitle == "holidays-2026"
     assert "winter-2026" in renamed.previous_slugs
 
     moved_recs = client.app.state.store.list_recipients("holidays-2026")
@@ -289,7 +297,7 @@ def test_card_creation_media_upload_and_range_streaming(client: TestClient) -> N
         data={
             "slug": "new-year-2027",
             "title": "Happy New Year",
-            "subtitle": "NEW YEAR 2027",
+            "subtitle": "new-year-2027",
             "message": "Cheers to a wonderful year ahead!\n\nSee you soon.",
             "signature": "Warmly,",
             "sender_name": "Peter",
@@ -596,7 +604,7 @@ def test_immediate_photo_upload_existing_and_draft_cards(client: TestClient) -> 
         data={
             "slug": "ski-trip-2026",
             "title": "Mountain Wishes",
-            "subtitle": "WINTER 2026",
+            "subtitle": "ski-trip-2026",
             "message": "Happy holidays from the slopes!",
             "signature": "Cheers,",
             "sender_name": "Peter",
@@ -645,7 +653,7 @@ def test_photo_lightbox_and_save_photo_toggle(client: TestClient) -> None:
         data={
             "existing_slug": "winter-2026",
             "title": "Warmest Wishes",
-            "subtitle": "WINTER 2026",
+            "subtitle": "winter-2026",
             "message": "Cozy wishes!",
             "signature": "Love,",
             "sender_name": "The Blankbits Family",

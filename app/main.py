@@ -754,7 +754,7 @@ def create_app(
         slug: str = Form(default=""),
         existing_slug: str = Form(default=""),
         title: str = Form(...),
-        subtitle: str = Form(default="WINTER 2026"),
+        subtitle: str = Form(default="winter-2026"),
         intro_text: str = Form(default=""),
         message: str = Form(...),
         signature: str = Form(default="With love,"),
@@ -775,7 +775,7 @@ def create_app(
         existing = data_store.get_card(existing_slug.strip()) if existing_slug.strip() else None
         if not is_valid_card_name(clean_subtitle):
             err_msg = quote(
-                "Card Name must use only letters, numbers, spaces, or single hyphens (1-48 characters, no punctuation or symbols) so it works cleanly in the card URL."
+                "Card Name must match the URL format: lowercase letters, numbers, and single hyphens only (e.g. winter-2026, max 48 characters)."
             )
             back_url = (
                 f"/admin?card_slug={quote(existing.slug)}&error={err_msg}"
@@ -786,7 +786,7 @@ def create_app(
 
         if not existing and slug.strip() and not is_valid_card_name(slug.strip()):
             err_msg = quote(
-                "URL Slug must use only letters, numbers, spaces, or single hyphens (1-48 characters, no punctuation or symbols)."
+                "URL Slug must use only lowercase letters, numbers, and single hyphens (max 48 characters)."
             )
             return RedirectResponse(url=f"/admin?new=1&error={err_msg}", status_code=303)
 
