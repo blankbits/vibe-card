@@ -548,6 +548,43 @@ def create_app(
         auth.clear_session_cookie(resp)
         return resp
 
+    VALID_RECEIPT_SORTS = {"recipient": "asc", "opened": "desc", "video": "desc"}
+
+    def sort_recipients(
+        recipients: List[Recipient],
+        sort_key: Optional[str],
+        sort_dir: Optional[str],
+    ) -> Tuple[List[Recipient], Optional[str], Optional[str]]:
+        key = (sort_key or "").strip().lower()
+        if key not in VALID_RECEIPT_SORTS:
+            return recipients, None, None
+        direction = (sort_dir or "").strip().lower()
+        if direction not in ("asc", "desc"):
+            direction = VALID_RECEIPT_SORTS[key]
+
+        ordered = sorted(
+            recipients,
+            key=lambda r: (r.envelope_label().lower(), r.formatted_emails().lower()),
+        )
+        if key == "recipient":
+            if direction == "desc":
+                ordered.reverse()
+        elif key == "opened":
+            ordered.sort(
+                key=lambda r: (1 if r.open_count > 0 else 0, r.last_opened_at or "", r.open_count),
+                reverse=(direction == "desc"),
+            )
+        elif key == "video":
+            ordered.sort(
+                key=lambda r: (
+                    1 if r.video_watch_count > 0 else 0,
+                    r.video_watched_at or "",
+                    r.video_watch_count,
+                ),
+                reverse=(direction == "desc"),
+            )
+        return ordered, key, direction
+
     @application.get("/admin", response_class=HTMLResponse)
     def admin_dashboard(
         request: Request,
@@ -555,6 +592,8 @@ def create_app(
         new: Optional[str] = Query(default=None),
         notice: Optional[str] = Query(default=None),
         error: Optional[str] = Query(default=None),
+        sort: Optional[str] = Query(default=None),
+        dir: Optional[str] = Query(default=None),
     ):
         if not auth.is_authenticated(request):
             return RedirectResponse(url="/admin/login", status_code=303)
@@ -572,6 +611,7 @@ def create_app(
 
         base = _base_url(request)
         recipients = data_store.list_recipients(active_card.slug) if active_card else []
+        recipients, receipt_sort, receipt_dir = sort_recipients(recipients, sort, dir)
         recipient_rows = []
         if active_card:
             for r in recipients:
@@ -601,6 +641,8 @@ def create_app(
                 "creating_new": creating_new,
                 "recipients": recipients,
                 "recipient_rows": recipient_rows,
+                "receipt_sort": receipt_sort,
+                "receipt_dir": receipt_dir,
                 "comments": comments,
                 "stats": stats,
                 "themes": THEMES,
@@ -952,11 +994,26 @@ def create_app(
         return RedirectResponse(url=f"/admin?card_slug={quote(slug)}&notice={msg}", status_code=303)
 
     @application.post("/admin/cards/{slug}/recipients/{recipient_id}/delete")
-    def admin_delete_recipient(request: Request, slug: str, recipient_id: str):
+    def admin_delete_recipient(
+        request: Request,
+        slug: str,
+        recipient_id: str,
+        sort: str = Form(default=""),
+        dir: str = Form(default=""),
+    ):
         if not auth.is_authenticated(request):
             return RedirectResponse(url="/admin/login", status_code=303)
         data_store.delete_recipient(slug, recipient_id)
-        return RedirectResponse(url=f"/admin?card_slug={quote(slug)}&notice=Recipient+removed", status_code=303)
+        sort_key = sort.strip().lower()
+        sort_dir = dir.strip().lower()
+        extra = ""
+        if sort_key in VALID_RECEIPT_SORTS:
+            resolved_dir = sort_dir if sort_dir in ("asc", "desc") else VALID_RECEIPT_SORTS[sort_key]
+            extra = f"&sort={quote(sort_key)}&dir={quote(resolved_dir)}"
+        return RedirectResponse(
+            url=f"/admin?card_slug={quote(slug)}{extra}&notice=Recipient+removed#read-receipts-panel",
+            status_code=303,
+        )
 
     @application.post("/admin/cards/{slug}/comments/{comment_id}/delete")
     def admin_delete_comment(request: Request, slug: str, comment_id: str):

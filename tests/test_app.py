@@ -850,4 +850,60 @@ def test_email_template_edit_validation_and_apps_script_generation(client: TestC
     assert after_edit.email_body == custom_body
 
 
+def test_read_receipts_table_sort_get_params(client: TestClient) -> None:
+    login_admin(client)
+    client.get("/")  # seed winter-2026 (Alex & Jordan, Grandma Rose)
+
+    # Add Zara so we have three recipients with distinct names and receipt states
+    client.post(
+        "/admin/cards/winter-2026/recipients",
+        data={"recipient_lines": "To\tEmail\nZara\tzara@example.com"},
+        follow_redirects=False,
+    )
+    recs = client.app.state.store.list_recipients("winter-2026")
+    zara = next(r for r in recs if r.email == "zara@example.com")
+    alex = next(r for r in recs if "alex" in r.name.lower())
+
+    # Mark Zara opened + watched video; leave Alex & Grandma Rose unopened
+    client.post("/api/cards/winter-2026/receipt", json={"token": zara.token, "event": "opened"})
+    client.post("/api/cards/winter-2026/receipt", json={"token": zara.token, "event": "video_watched"})
+
+    # ?sort=recipient&dir=desc orders Zara -> Grandma Rose -> Alex & Jordan
+    desc_page = client.get("/admin?card_slug=winter-2026&sort=recipient&dir=desc").text
+    assert 'data-sort-key="recipient"' in desc_page
+    assert 'data-sort-dir="desc"' in desc_page
+    assert desc_page.index('data-sort-recipient="zara"') < desc_page.index('data-sort-recipient="grandma rose"')
+    assert desc_page.index('data-sort-recipient="grandma rose"') < desc_page.index('data-sort-recipient="alex &amp; jordan"')
+
+    # ?sort=recipient&dir=asc orders Alex & Jordan -> Grandma Rose -> Zara
+    asc_page = client.get("/admin?card_slug=winter-2026&sort=recipient&dir=asc").text
+    assert asc_page.index('data-sort-recipient="alex &amp; jordan"') < asc_page.index('data-sort-recipient="grandma rose"')
+    assert asc_page.index('data-sort-recipient="grandma rose"') < asc_page.index('data-sort-recipient="zara"')
+
+    # ?sort=opened (default dir=desc) puts opened Zara first
+    opened_desc = client.get("/admin?card_slug=winter-2026&sort=opened").text
+    assert 'data-sort-key="opened"' in opened_desc
+    assert 'data-sort-dir="desc"' in opened_desc
+    assert opened_desc.index('data-sort-recipient="zara"') < opened_desc.index('data-sort-recipient="alex &amp; jordan"')
+
+    # ?sort=opened&dir=asc puts unopened recipients before opened Zara
+    opened_asc = client.get("/admin?card_slug=winter-2026&sort=opened&dir=asc").text
+    assert opened_asc.index('data-sort-recipient="alex &amp; jordan"') < opened_asc.index('data-sort-recipient="zara"')
+
+    # ?sort=video&dir=desc puts video-watched Zara first
+    video_desc = client.get("/admin?card_slug=winter-2026&sort=video&dir=desc").text
+    assert video_desc.index('data-sort-recipient="zara"') < video_desc.index('data-sort-recipient="alex &amp; jordan"')
+
+    # Removing a recipient preserves active sort & dir query params on redirect
+    del_resp = client.post(
+        f"/admin/cards/winter-2026/recipients/{alex.id}/delete",
+        data={"sort": "opened", "dir": "desc"},
+        follow_redirects=False,
+    )
+    assert del_resp.status_code == 303
+    assert "sort=opened" in del_resp.headers["location"]
+    assert "dir=desc" in del_resp.headers["location"]
+
+
+
 

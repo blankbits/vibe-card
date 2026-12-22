@@ -898,11 +898,12 @@
     syncEmailTemplate();
   }
 
-  // Sortable Read Receipts table in Sender Studio
+  // Sortable Read Receipts table in Sender Studio (synced with ?sort=&dir= GET params)
   const receiptTable = document.getElementById("receipt-tracking-table");
   if (receiptTable) {
     const tbody = receiptTable.querySelector("tbody");
     const sortButtons = Array.from(receiptTable.querySelectorAll("thead .table-sort-btn[data-sort-key]"));
+    const buttonByKey = new Map(sortButtons.map((btn) => [btn.dataset.sortKey, btn]));
     let activeKey = null;
     let activeDir = "asc";
 
@@ -938,37 +939,75 @@
       return nameTie * mul;
     };
 
-    sortButtons.forEach((btn) => {
-      btn.addEventListener("click", () => {
-        if (!tbody) return;
-        const rows = Array.from(tbody.querySelectorAll("tr[data-sort-recipient]"));
-        if (rows.length < 2) return;
+    const syncSortUrlAndForms = (key, dir) => {
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.set("sort", key);
+        url.searchParams.set("dir", dir);
+        window.history.replaceState(null, "", url.toString());
+      } catch {
+        // Ignore history errors in restricted environments
+      }
+      receiptTable.dataset.sortKey = key;
+      receiptTable.dataset.sortDir = dir;
+      receiptTable.querySelectorAll('input[name="sort"]').forEach((el) => {
+        el.value = key;
+      });
+      receiptTable.querySelectorAll('input[name="dir"]').forEach((el) => {
+        el.value = dir;
+      });
+    };
 
-        const key = btn.dataset.sortKey;
-        const defaultDir = btn.dataset.defaultDir || "asc";
-        if (activeKey === key) {
-          activeDir = activeDir === "asc" ? "desc" : "asc";
-        } else {
-          activeKey = key;
-          activeDir = defaultDir;
-        }
+    const applySort = (key, dir, updateUrl = true) => {
+      const btn = buttonByKey.get(key);
+      if (!tbody || !btn) return;
+      const rows = Array.from(tbody.querySelectorAll("tr[data-sort-recipient]"));
+      if (rows.length === 0) return;
 
+      activeKey = key;
+      activeDir = dir === "desc" ? "desc" : "asc";
+
+      if (rows.length >= 2) {
         rows.sort((a, b) => compareRows(a, b, activeKey, activeDir));
         rows.forEach((row) => tbody.appendChild(row));
+      }
 
-        sortButtons.forEach((otherBtn) => {
-          const th = otherBtn.closest("th");
-          if (!th) return;
-          if (otherBtn === btn) {
-            th.setAttribute("aria-sort", activeDir === "asc" ? "ascending" : "descending");
-          } else {
-            th.setAttribute("aria-sort", "none");
-          }
-        });
+      sortButtons.forEach((otherBtn) => {
+        const th = otherBtn.closest("th");
+        if (!th) return;
+        if (otherBtn === btn) {
+          th.setAttribute("aria-sort", activeDir === "asc" ? "ascending" : "descending");
+        } else {
+          th.setAttribute("aria-sort", "none");
+        }
+      });
+
+      if (updateUrl) {
+        syncSortUrlAndForms(activeKey, activeDir);
+      }
+    };
+
+    // Initialize from URL GET params (or server-rendered data attributes)
+    const params = new URLSearchParams(window.location.search);
+    const initialKey = (params.get("sort") || receiptTable.dataset.sortKey || "").trim().toLowerCase();
+    if (buttonByKey.has(initialKey)) {
+      const initialBtn = buttonByKey.get(initialKey);
+      const rawDir = (params.get("dir") || receiptTable.dataset.sortDir || "").trim().toLowerCase();
+      const initialDir = rawDir === "asc" || rawDir === "desc" ? rawDir : (initialBtn.dataset.defaultDir || "asc");
+      applySort(initialKey, initialDir, false);
+    }
+
+    sortButtons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.sortKey;
+        const defaultDir = btn.dataset.defaultDir || "asc";
+        const nextDir = activeKey === key ? (activeDir === "asc" ? "desc" : "asc") : defaultDir;
+        applySort(key, nextDir, true);
       });
     });
   }
 })();
+
 
 
 
