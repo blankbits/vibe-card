@@ -47,7 +47,7 @@ def test_home_seeds_demo_card_and_has_snowflake_no_vibe_card_branding(client: Te
     assert "Warmest Wishes" in home.text
     assert "/c/winter-2026" in home.text
     assert "brand-home-icon" in home.text
-    assert "%3Crect x='4' y='12' width='56' height='40'" in home.text
+    assert "%3Crect x='4' y='12' width='56' height='40' rx='6' fill='%2347749b'" in home.text
     assert "%3Ctext" not in home.text.lower()
     assert "vibe card" not in home.text.lower()
 
