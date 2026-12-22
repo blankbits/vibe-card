@@ -694,3 +694,125 @@ def test_photo_lightbox_and_save_photo_toggle(client: TestClient) -> None:
     assert 'id="lightbox-download-btn"' not in updated_html
 
 
+def test_email_template_edit_validation_and_apps_script_generation(client: TestClient) -> None:
+    import html
+    from urllib.parse import parse_qs, urlparse
+
+    from app.models import validate_email_template
+
+    # Unit checks on validate_email_template
+    assert validate_email_template("Hello {{To}}!", "Hi {{To}},\n\nOpen: {{Card Link}}") is None
+    assert validate_email_template("Season's Greetings", "Your card is here: {{Card Link}}") is None
+    assert validate_email_template("   ", "Hi {{To}}, {{Card Link}}") is not None
+    assert validate_email_template("Line 1\nLine 2", "Hi {{To}}, {{Card Link}}") is not None
+    assert validate_email_template("x" * 201, "Hi {{To}}, {{Card Link}}") is not None
+    assert validate_email_template("Hi {{Link}}", "Hi {{To}}, {{Card Link}}") is not None
+    assert validate_email_template("Hello", "   ") is not None
+    assert validate_email_template("Hello", "Hi {{To}}, no link here") is not None
+    assert validate_email_template("Hello", "Hi {{Name}}, {{Card Link}}") is not None
+    assert validate_email_template("Hello", "x" * 4001 + "{{Card Link}}") is not None
+    assert validate_email_template("Hello\x00", "Hi {{To}}, {{Card Link}}") is not None
+
+    client.get("/")  # seed winter-2026
+
+    # Unauthenticated save redirects to login
+    unauth = client.post(
+        "/admin/cards/winter-2026/email-template",
+        data={
+            "email_subject": "Custom Subject",
+            "email_body": "Hi {{To}},\n\n{{Card Link}}",
+        },
+        follow_redirects=False,
+    )
+    assert unauth.status_code == 303
+    assert unauth.headers["location"] == "/admin/login"
+
+    login_admin(client)
+
+    # Invalid submissions redirect with error and do not persist
+    for bad_subject, bad_body in [
+        ("", "Hi {{To}},\n\n{{Card Link}}"),
+        ("Subject with {{Card Link}}", "Hi {{To}},\n\n{{Card Link}}"),
+        ("Valid Subject", "Missing the link placeholder entirely"),
+        ("Valid Subject", "Hi {{Name}},\n\n{{Card Link}}"),
+    ]:
+        bad_resp = client.post(
+            "/admin/cards/winter-2026/email-template",
+            data={"email_subject": bad_subject, "email_body": bad_body},
+            follow_redirects=False,
+        )
+        assert bad_resp.status_code == 303
+        assert "error=" in bad_resp.headers["location"]
+        assert bad_resp.headers["location"].endswith("#gmail-mail-merge")
+        card_state = client.app.state.store.get_card("winter-2026")
+        assert card_state is not None
+        assert card_state.email_subject == ""
+        assert card_state.email_body == ""
+
+    # Valid submission persists custom subject & body (including quotes & newlines)
+    custom_subject = 'Happy "Holidays", {{To}}!'
+    custom_body = "Dear {{To}},\n\nWe put together a \"special\" card for you:\n{{Card Link}}\n\nCheers!"
+    ok_resp = client.post(
+        "/admin/cards/winter-2026/email-template",
+        data={"email_subject": custom_subject, "email_body": custom_body},
+        follow_redirects=False,
+    )
+    assert ok_resp.status_code == 303
+    assert "notice=" in ok_resp.headers["location"]
+    assert ok_resp.headers["location"].endswith("#gmail-mail-merge")
+
+    saved_card = client.app.state.store.get_card("winter-2026")
+    assert saved_card is not None
+    assert saved_card.email_subject == custom_subject
+    assert saved_card.email_body == custom_body
+
+    # Admin view populates editable inputs, generated Apps Script, and per-recipient Gmail compose link
+    admin_html = client.get("/admin?card_slug=winter-2026").text
+    unescaped = html.unescape(admin_html)
+    assert 'id="email-template-form"' in admin_html
+    assert 'id="merge-email-subject"' in admin_html
+    assert 'id="merge-email-body"' in admin_html
+    assert 'id="save-email-template-btn"' in admin_html
+    assert 'const EMAIL_SUBJECT = "Happy \\"Holidays\\", {{To}}!";' in unescaped
+    assert (
+        'const EMAIL_BODY_TEMPLATE = "Dear {{To}},\\n\\nWe put together a \\"special\\" card for you:\\n{{Card Link}}\\n\\nCheers!";'
+        in unescaped
+    )
+
+    # Check Gmail compose URL uses the custom subject and body with {{To}} and {{Card Link}} substituted
+    import re
+
+    gmail_links = re.findall(r'href="(https://mail\.google\.com/mail/\?[^"]+)"', admin_html)
+    assert gmail_links
+    first_qs = parse_qs(urlparse(html.unescape(gmail_links[0])).query)
+    assert first_qs["su"][0].startswith('Happy "Holidays", ')
+    assert "{{To}}" not in first_qs["su"][0]
+    assert "{{Card Link}}" not in first_qs["body"][0]
+    assert "/c/winter-2026?t=" in first_qs["body"][0]
+    assert 'We put together a "special" card for you:' in first_qs["body"][0]
+
+    # Saving unrelated Card Content edits preserves custom email_subject & email_body
+    content_resp = client.post(
+        "/admin/cards",
+        data={
+            "existing_slug": "winter-2026",
+            "subtitle": "winter-2026",
+            "title": "Warmest Wishes",
+            "intro_text": "Open our card!",
+            "message": "Updated personal note.",
+            "signature": "With love,",
+            "sender_name": "The Brandt & Senturia Family",
+            "theme": "frost-blue",
+            "comments_enabled": "1",
+            "allow_photo_download": "1",
+        },
+        follow_redirects=False,
+    )
+    assert content_resp.status_code == 303
+    after_edit = client.app.state.store.get_card("winter-2026")
+    assert after_edit is not None
+    assert after_edit.email_subject == custom_subject
+    assert after_edit.email_body == custom_body
+
+
+

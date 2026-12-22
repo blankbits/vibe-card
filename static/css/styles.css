@@ -1672,6 +1672,23 @@ body.page-admin .field-row select option {
   color: var(--admin-muted);
 }
 
+.email-template-form {
+  gap: 12px;
+  margin-bottom: 4px;
+}
+
+.admin-form input.is-invalid,
+.admin-form textarea.is-invalid {
+  border-color: var(--danger);
+}
+
+.admin-btn-outline:disabled,
+.admin-btn-dark:disabled,
+.admin-btn-gold:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+
 .label-with-action {
   display: flex;
   align-items: baseline;

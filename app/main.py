@@ -32,6 +32,7 @@ from app.models import (
     safe_external_url,
     slugify,
     strip_salutation_prefix,
+    validate_email_template,
 )
 from app.repositories import DataStore, build_data_store
 from app.seed import ensure_demo_card
@@ -203,13 +204,11 @@ def parse_recipient_lines(raw_text: str) -> List[Tuple[str, str, str, List[str]]
 
 def build_gmail_compose_url(card: Card, recipient: Recipient, personal_url: str) -> str:
     greeting_name = recipient.envelope_label()
-    subject = f"{card.title} — {card.subtitle} ({card.sender_name})"
+    subject = card.resolved_email_subject().replace("{{To}}", greeting_name)
     body = (
-        f"Hi {greeting_name},\n\n"
-        f"We sent you a holiday card! Open your wax-sealed envelope here:\n"
-        f"{personal_url}\n\n"
-        f"{card.signature}\n"
-        f"{card.sender_name}"
+        card.resolved_email_body()
+        .replace("{{To}}", greeting_name)
+        .replace("{{Card Link}}", personal_url)
     )
     params = {
         "view": "cm",
@@ -225,26 +224,25 @@ def build_gmail_compose_url(card: Card, recipient: Recipient, personal_url: str)
 
 
 def build_apps_script_snippet(card: Card) -> str:
-    js_subject = json.dumps(f"{card.title} — {card.subtitle} ({card.sender_name})")
-    js_sig = json.dumps(card.signature)
-    js_sender = json.dumps(card.sender_name)
+    js_subject = (
+        json.dumps(card.resolved_email_subject(), ensure_ascii=False)
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
+    )
+    js_body = (
+        json.dumps(card.resolved_email_body(), ensure_ascii=False)
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
+    )
     return (
         "function sendHolidayCards() {\n"
         "  // 1) Leave true to preview sample drafts in Gmail; change to false to send.\n"
         "  const DRY_RUN_CREATE_DRAFTS = true;\n"
         "  const DRY_RUN_LIMIT = 3; // Sample drafts to create in dry run (0 = all rows)\n"
         "\n"
-        "  // 2) Edit the email subject or body below before running, if desired.\n"
+        "  // 2) Email subject and body template (supports {{To}} and {{Card Link}}).\n"
         f"  const EMAIL_SUBJECT = {js_subject};\n"
-        "  const buildBody = (toName, cardLink) => [\n"
-        "    `Hi ${toName},`,\n"
-        '    "",\n'
-        '    "We sent you a holiday card! Open your personal envelope here:",\n'
-        "    cardLink,\n"
-        '    "",\n'
-        f"    {js_sig},\n"
-        f"    {js_sender},\n"
-        '  ].join("\\n");\n'
+        f"  const EMAIL_BODY_TEMPLATE = {js_body};\n"
         "\n"
         "  const sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();\n"
         "  const rows = sheet.getDataRange().getValues();\n"
@@ -273,17 +271,18 @@ def build_apps_script_snippet(card: Card) -> str:
         '    const status = String(row[sentCol] || "").trim();\n'
         "    if (!email || !cardLink) continue;\n"
         "\n"
-        "    const body = buildBody(toName, cardLink);\n"
+        '    const subject = EMAIL_SUBJECT.split("{{To}}").join(toName);\n'
+        '    const body = EMAIL_BODY_TEMPLATE.split("{{To}}").join(toName).split("{{Card Link}}").join(cardLink);\n'
         "    const options = cc ? { cc } : {};\n"
         "    if (DRY_RUN_CREATE_DRAFTS) {\n"
         "      if (status) continue; // Already drafted or sent\n"
-        "      GmailApp.createDraft(email, EMAIL_SUBJECT, body, options);\n"
+        "      GmailApp.createDraft(email, subject, body, options);\n"
         '      sheet.getRange(i + 1, sentCol + 1).setValue("Drafted");\n'
         "      draftedCount++;\n"
         "      if (DRY_RUN_LIMIT > 0 && draftedCount >= DRY_RUN_LIMIT) break;\n"
         "    } else {\n"
         '      if (status && status !== "Drafted") continue; // Already sent\n'
-        "      GmailApp.sendEmail(email, EMAIL_SUBJECT, body, options);\n"
+        "      GmailApp.sendEmail(email, subject, body, options);\n"
         '      sheet.getRange(i + 1, sentCol + 1).setValue("Sent " + new Date().toISOString());\n'
         "    }\n"
         "  }\n"
@@ -887,6 +886,8 @@ def create_app(
             comments_enabled=comments_enabled == "1",
             allow_photo_download=allow_photo_download == "1",
             intro_text=intro_text.strip()[:600],
+            email_subject=existing.email_subject if existing else "",
+            email_body=existing.email_body if existing else "",
             previous_slugs=prev_slugs,
             created_at=existing.created_at if existing else Card(slug=target_slug, title="", message="").created_at,
         )
@@ -898,6 +899,34 @@ def create_app(
             notice = quote(slug_collision_notice) if slug_collision_notice else "Card+saved"
         return RedirectResponse(
             url=f"/admin?card_slug={quote(card.slug)}&notice={notice}",
+            status_code=303,
+        )
+
+    @application.post("/admin/cards/{slug}/email-template")
+    def admin_save_email_template(
+        request: Request,
+        slug: str,
+        email_subject: str = Form(default=""),
+        email_body: str = Form(default=""),
+    ):
+        if not auth.is_authenticated(request):
+            return RedirectResponse(url="/admin/login", status_code=303)
+        card = data_store.get_card(slug)
+        if not card:
+            raise HTTPException(status_code=404, detail="Card not found")
+
+        error_msg = validate_email_template(email_subject, email_body)
+        if error_msg:
+            return RedirectResponse(
+                url=f"/admin?card_slug={quote(slug)}&error={quote(error_msg)}#gmail-mail-merge",
+                status_code=303,
+            )
+
+        card.email_subject = email_subject.strip()
+        card.email_body = email_body.replace("\r\n", "\n").replace("\r", "\n").strip()
+        data_store.upsert_card(card)
+        return RedirectResponse(
+            url=f"/admin?card_slug={quote(slug)}&notice=Email+template+saved#gmail-mail-merge",
             status_code=303,
         )
 

@@ -743,6 +743,160 @@
     themeSelect.addEventListener("change", syncThemeSwatches);
     syncThemeSwatches();
   }
+
+  // ---------------- Admin Live Email Template & Apps Script Updater ----------------
+  const emailForm = document.getElementById("email-template-form");
+  const emailSubjectInput = document.getElementById("merge-email-subject");
+  const emailBodyInput = document.getElementById("merge-email-body");
+  const emailErrorEl = document.getElementById("email-template-error");
+  const saveEmailBtn = document.getElementById("save-email-template-btn");
+  const copyScriptBtn = document.getElementById("copy-apps-script-btn");
+  const appsScriptPre = document.getElementById("apps-script-code");
+
+  if (emailForm && emailSubjectInput && emailBodyInput && appsScriptPre) {
+    const CONTROL_CHAR_RE = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/;
+    const PLACEHOLDER_RE = /\{\{([^{}]*)\}\}/g;
+    const ALLOWED_SUBJECT = new Set(["To"]);
+    const ALLOWED_BODY = new Set(["To", "Card Link"]);
+
+    const validateEmailFields = (rawSubject, rawBody) => {
+      const subject = (rawSubject || "").trim();
+      const body = (rawBody || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n").trim();
+
+      if (!subject) {
+        return { field: "subject", message: "Email subject cannot be empty." };
+      }
+      if (subject.length > 200) {
+        return { field: "subject", message: "Email subject must be 200 characters or fewer." };
+      }
+      if (/[\r\n]/.test(subject) || CONTROL_CHAR_RE.test(subject)) {
+        return { field: "subject", message: "Email subject must be a single line with no control characters." };
+      }
+      for (const m of subject.matchAll(PLACEHOLDER_RE)) {
+        if (!ALLOWED_SUBJECT.has(m[1])) {
+          return {
+            field: "subject",
+            message: `Unknown placeholder {{${m[1]}}} in email subject. Supported placeholder: {{To}}.`,
+          };
+        }
+      }
+
+      if (!body) {
+        return { field: "body", message: "Email body cannot be empty." };
+      }
+      if (body.length > 4000) {
+        return { field: "body", message: "Email body must be 4000 characters or fewer." };
+      }
+      if (CONTROL_CHAR_RE.test(body)) {
+        return { field: "body", message: "Email body contains unsupported control characters." };
+      }
+      if (!body.includes("{{Card Link}}")) {
+        return {
+          field: "body",
+          message: "Email body must include {{Card Link}} so recipients receive their personal card link.",
+        };
+      }
+      for (const m of body.matchAll(PLACEHOLDER_RE)) {
+        if (!ALLOWED_BODY.has(m[1])) {
+          return {
+            field: "body",
+            message: `Unknown placeholder {{${m[1]}}} in email body. Supported placeholders are {{To}} and {{Card Link}}.`,
+          };
+        }
+      }
+      return { field: null, message: "", subject, body };
+    };
+
+    const buildAppsScript = (subject, body) => [
+      "function sendHolidayCards() {",
+      "  // 1) Leave true to preview sample drafts in Gmail; change to false to send.",
+      "  const DRY_RUN_CREATE_DRAFTS = true;",
+      "  const DRY_RUN_LIMIT = 3; // Sample drafts to create in dry run (0 = all rows)",
+      "",
+      "  // 2) Email subject and body template (supports {{To}} and {{Card Link}}).",
+      `  const EMAIL_SUBJECT = ${JSON.stringify(subject)};`,
+      `  const EMAIL_BODY_TEMPLATE = ${JSON.stringify(body)};`,
+      "",
+      "  const sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();",
+      "  const rows = sheet.getDataRange().getValues();",
+      "  const headers = rows[0];",
+      "  const idx = (name) => headers.indexOf(name);",
+      '  const emailCol = idx("Email");',
+      '  const toCol = idx("To");',
+      '  const linkCol = idx("Card Link");',
+      '  const ccCol = idx("CC");',
+      "  if (emailCol === -1 || linkCol === -1) {",
+      '    throw new Error("Missing Email or Card Link column. Import the TSV with Tab separator.");',
+      "  }",
+      '  let sentCol = idx("Email Sent");',
+      "  if (sentCol === -1) {",
+      "    sentCol = headers.length;",
+      '    sheet.getRange(1, sentCol + 1).setValue("Email Sent");',
+      "  }",
+      "",
+      "  let draftedCount = 0;",
+      "  for (let i = 1; i < rows.length; i++) {",
+      "    const row = rows[i];",
+      '    const email = String(row[emailCol] || "").trim();',
+      '    const toName = toCol !== -1 ? String(row[toCol] || "Friend").trim() : "Friend";',
+      '    const cardLink = String(row[linkCol] || "").trim();',
+      '    const cc = ccCol !== -1 ? String(row[ccCol] || "").trim() : "";',
+      '    const status = String(row[sentCol] || "").trim();',
+      "    if (!email || !cardLink) continue;",
+      "",
+      '    const subject = EMAIL_SUBJECT.split("{{To}}").join(toName);',
+      '    const body = EMAIL_BODY_TEMPLATE.split("{{To}}").join(toName).split("{{Card Link}}").join(cardLink);',
+      "    const options = cc ? { cc } : {};",
+      "    if (DRY_RUN_CREATE_DRAFTS) {",
+      "      if (status) continue; // Already drafted or sent",
+      "      GmailApp.createDraft(email, subject, body, options);",
+      '      sheet.getRange(i + 1, sentCol + 1).setValue("Drafted");',
+      "      draftedCount++;",
+      "      if (DRY_RUN_LIMIT > 0 && draftedCount >= DRY_RUN_LIMIT) break;",
+      "    } else {",
+      '      if (status && status !== "Drafted") continue; // Already sent',
+      "      GmailApp.sendEmail(email, subject, body, options);",
+      '      sheet.getRange(i + 1, sentCol + 1).setValue("Sent " + new Date().toISOString());',
+      "    }",
+      "  }",
+      "}",
+      "",
+    ].join("\n");
+
+    const syncEmailTemplate = () => {
+      const result = validateEmailFields(emailSubjectInput.value, emailBodyInput.value);
+      const isValid = !result.message;
+
+      emailSubjectInput.classList.toggle("is-invalid", result.field === "subject");
+      emailBodyInput.classList.toggle("is-invalid", result.field === "body");
+      emailSubjectInput.setAttribute("aria-invalid", result.field === "subject" ? "true" : "false");
+      emailBodyInput.setAttribute("aria-invalid", result.field === "body" ? "true" : "false");
+
+      if (emailErrorEl) {
+        emailErrorEl.textContent = result.message;
+        emailErrorEl.classList.toggle("hidden", isValid);
+      }
+      if (saveEmailBtn) {
+        saveEmailBtn.disabled = !isValid;
+      }
+      if (copyScriptBtn) {
+        copyScriptBtn.disabled = !isValid;
+      }
+      if (isValid) {
+        appsScriptPre.textContent = buildAppsScript(result.subject, result.body);
+      }
+      return isValid;
+    };
+
+    emailSubjectInput.addEventListener("input", syncEmailTemplate);
+    emailBodyInput.addEventListener("input", syncEmailTemplate);
+    emailForm.addEventListener("submit", (e) => {
+      if (!syncEmailTemplate()) {
+        e.preventDefault();
+      }
+    });
+    syncEmailTemplate();
+  }
 })();
 
 

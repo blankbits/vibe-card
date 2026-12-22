@@ -267,29 +267,68 @@
           Export your recipient list as a <strong>TSV</strong> with personalized tracked links (<code>To</code>, <code>Email</code>, <code>CC</code>, <code>Card Link</code>) ready for Google Sheets + Gmail Mail Merge. Provide any <code>CC</code> addresses in your TSV upload (both <code>Email</code> and <code>CC</code> accept comma-separated multiple addresses).
         </p>
 
-        <div class="mail-merge-actions">
-          <a
-            href="/admin/cards/{{ active_card.slug }}/recipients.tsv"
-            id="export-gmail-tsv-btn"
-            class="admin-btn-gold"
-          >
-            Download Gmail Merge TSV
-          </a>
-          <button
-            type="button"
-            id="copy-apps-script-btn"
-            class="admin-btn-outline copy-target-btn"
-            data-copy-target="apps-script-code"
-          >
-            Copy Gmail Apps Script
-          </button>
-        </div>
+        <form
+          id="email-template-form"
+          action="/admin/cards/{{ active_card.slug }}/email-template"
+          method="post"
+          class="admin-form email-template-form"
+          novalidate
+        >
+          <div class="field-row">
+            <label for="merge-email-subject">Email Subject</label>
+            <input
+              id="merge-email-subject"
+              name="email_subject"
+              type="text"
+              required
+              maxlength="200"
+              value="{{ active_card.resolved_email_subject() }}"
+            />
+          </div>
+
+          <div class="field-row">
+            <label for="merge-email-body">Email Body</label>
+            <textarea
+              id="merge-email-body"
+              name="email_body"
+              rows="6"
+              required
+              maxlength="4000"
+            >{{ active_card.resolved_email_body() }}</textarea>
+            <small class="field-hint">
+              Supports <code>&#123;&#123;To&#125;&#125;</code> and requires <code>&#123;&#123;Card Link&#125;&#125;</code>. Edits validate and update the Apps Script live below.
+            </small>
+          </div>
+
+          <p id="email-template-error" class="upload-status is-error hidden" role="alert" aria-live="polite"></p>
+
+          <div class="mail-merge-actions">
+            <button type="submit" id="save-email-template-btn" class="admin-btn-dark">
+              Save Email Template
+            </button>
+            <a
+              href="/admin/cards/{{ active_card.slug }}/recipients.tsv"
+              id="export-gmail-tsv-btn"
+              class="admin-btn-gold"
+            >
+              Download Gmail Merge TSV
+            </a>
+            <button
+              type="button"
+              id="copy-apps-script-btn"
+              class="admin-btn-outline copy-target-btn"
+              data-copy-target="apps-script-code"
+            >
+              Copy Gmail Apps Script
+            </button>
+          </div>
+        </form>
 
         <details class="merge-details">
           <summary>How to send via personal Gmail (@gmail.com)</summary>
           <ol class="merge-steps">
             <li><strong>Download the TSV</strong> above and import it into a new Google Sheet (<em>File &rarr; Import &rarr; Upload</em>, separator type <strong>Tab</strong>). Comma-separated multiple addresses in <code>Email</code> and <code>CC</code> stay cleanly inside their columns.</li>
-            <li><strong>Add the Apps Script:</strong> In that Google Sheet, open <em>Extensions &rarr; Apps Script</em>, replace the starter code with the script below (edit <code>EMAIL_SUBJECT</code> or <code>buildBody</code> at the top if you want to customize the email wording), and click <strong>Save</strong>.</li>
+            <li><strong>Add the Apps Script:</strong> Customize the <em>Email Subject</em> and <em>Email Body</em> above (the script updates live), then open <em>Extensions &rarr; Apps Script</em> in your Google Sheet, paste the copied script, and click <strong>Save</strong>.</li>
             <li><strong>Preview sample drafts:</strong> Click <strong>Run</strong> (<code>sendHolidayCards</code>) and authorize Sheets &amp; Gmail access. With <code>DRY_RUN_CREATE_DRAFTS = true</code>, it creates 3 sample drafts in your Gmail <em>Drafts</em> folder (and marks those rows <code>Drafted</code>) without sending anything.</li>
             <li><strong>Send to everyone:</strong> Check the sample drafts in Gmail (and delete them if you like), then set <code>DRY_RUN_CREATE_DRAFTS = false</code>, click <strong>Save</strong>, and click <strong>Run</strong> again. Every row (including rows marked <code>Drafted</code>) is sent from your personal Gmail with its <code>To</code>, <code>Email</code>, <code>CC</code>, and unique <code>Card Link</code>, and stamped <code>Sent ...</code> in <code>Email Sent</code> so re-running never double-sends.</li>
           </ol>

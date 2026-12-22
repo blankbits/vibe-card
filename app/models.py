@@ -49,11 +49,48 @@ def utc_now_iso() -> str:
 
 
 CARD_NAME_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+PLACEHOLDER_RE = re.compile(r"\{\{([^{}]*)\}\}")
+CONTROL_CHAR_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+ALLOWED_SUBJECT_PLACEHOLDERS = {"To"}
+ALLOWED_BODY_PLACEHOLDERS = {"To", "Card Link"}
 
 
 def is_valid_card_name(value: str) -> bool:
     cleaned = value.strip()
     return 1 <= len(cleaned) <= 48 and bool(CARD_NAME_RE.match(cleaned))
+
+
+def validate_email_template(subject: str, body: str) -> Optional[str]:
+    clean_subject = (subject or "").strip()
+    clean_body = (body or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+
+    if not clean_subject:
+        return "Email subject cannot be empty."
+    if len(clean_subject) > 200:
+        return "Email subject must be 200 characters or fewer."
+    if "\n" in clean_subject or "\r" in clean_subject or CONTROL_CHAR_RE.search(clean_subject):
+        return "Email subject must be a single line with no control characters."
+    for match in PLACEHOLDER_RE.finditer(clean_subject):
+        token = match.group(1)
+        if token not in ALLOWED_SUBJECT_PLACEHOLDERS:
+            return f"Unknown placeholder {{{{{token}}}}} in email subject. Supported placeholder: {{{{To}}}}."
+
+    if not clean_body:
+        return "Email body cannot be empty."
+    if len(clean_body) > 4000:
+        return "Email body must be 4000 characters or fewer."
+    if CONTROL_CHAR_RE.search(clean_body):
+        return "Email body contains unsupported control characters."
+    if "{{Card Link}}" not in clean_body:
+        return "Email body must include {{Card Link}} so recipients receive their personal card link."
+    for match in PLACEHOLDER_RE.finditer(clean_body):
+        token = match.group(1)
+        if token not in ALLOWED_BODY_PLACEHOLDERS:
+            return (
+                f"Unknown placeholder {{{{{token}}}}} in email body. "
+                "Supported placeholders are {{To}} and {{Card Link}}."
+            )
+    return None
 
 
 def slugify(value: str) -> str:
@@ -117,6 +154,8 @@ class Card(BaseModel):
     comments_enabled: bool = True
     allow_photo_download: bool = True
     intro_text: str = ""
+    email_subject: str = ""
+    email_body: str = ""
     previous_slugs: List[str] = Field(default_factory=list)
     created_at: str = Field(default_factory=utc_now_iso)
     updated_at: str = Field(default_factory=utc_now_iso)
@@ -141,6 +180,25 @@ class Card(BaseModel):
 
     def has_video(self) -> bool:
         return bool(self.resolved_video_src())
+
+    def default_email_subject(self) -> str:
+        return f"{self.title} — {self.sender_name}"
+
+    def resolved_email_subject(self) -> str:
+        return self.email_subject.strip() or self.default_email_subject()
+
+    def default_email_body(self) -> str:
+        return (
+            "Hi {{To}},\n\n"
+            "We sent you a holiday card! Open your personal envelope here:\n"
+            "{{Card Link}}\n\n"
+            f"{self.signature}\n"
+            f"{self.sender_name}"
+        )
+
+    def resolved_email_body(self) -> str:
+        cleaned = self.email_body.replace("\r\n", "\n").replace("\r", "\n").strip()
+        return cleaned or self.default_email_body()
 
     def resolved_intro_text(self) -> str:
         if self.intro_text.strip():
