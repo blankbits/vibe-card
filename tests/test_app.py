@@ -550,6 +550,8 @@ def test_tsv_multi_email_and_cc_upload_and_mail_merge(client: TestClient) -> Non
     unescaped = html.unescape(admin_html)
     assert "to=TOM%40example.com%2C+sarah%40example.com" in admin_html
     assert "cc=rsenturia%40gmail.com%2C+co%40example.com" in admin_html
+    assert '<div class="rec-email">To: TOM@example.com, sarah@example.com</div>' in admin_html
+    assert '<div class="rec-email">CC: rsenturia@gmail.com, co@example.com</div>' in admin_html
     assert "DEFAULT_CC" not in unescaped
     assert "Workspace" not in admin_html
     assert "copy-merge-template-btn" not in admin_html

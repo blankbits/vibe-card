@@ -423,7 +423,7 @@
               >
                 <td>
                   <div class="rec-name">{{ r.envelope_label() }}</div>
-                  {% if r.email %}<div class="rec-email">{{ r.formatted_emails() }}</div>{% endif %}
+                  {% if r.email %}<div class="rec-email">To: {{ r.formatted_emails() }}</div>{% endif %}
                   {% if row_cc %}<div class="rec-email">CC: {{ row_cc }}</div>{% endif %}
                 </td>
                 <td>
