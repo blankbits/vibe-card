@@ -45,6 +45,7 @@ class DataStore(Protocol):
     def list_cards(self) -> List[Card]: ...
     def get_card(self, slug: str) -> Optional[Card]: ...
     def upsert_card(self, card: Card) -> Card: ...
+    def rename_card(self, old_slug: str, card: Card) -> Card: ...
     def delete_card(self, slug: str) -> None: ...
 
     def list_recipients(self, card_slug: str) -> List[Recipient]: ...
@@ -113,6 +114,30 @@ class LocalJsonStore:
             data = self._load()
             card.updated_at = utc_now_iso()
             data["cards"][card.slug] = card.model_dump()
+            self._save(data)
+            return card
+
+    def rename_card(self, old_slug: str, card: Card) -> Card:
+        if old_slug == card.slug:
+            return self.upsert_card(card)
+        with self._lock:
+            data = self._load()
+            card.updated_at = utc_now_iso()
+            data["cards"].pop(old_slug, None)
+            data["cards"][card.slug] = card.model_dump()
+
+            old_recs = data["recipients"].pop(old_slug, {})
+            new_recs = data["recipients"].setdefault(card.slug, {})
+            for rec_id, raw in old_recs.items():
+                raw["card_slug"] = card.slug
+                new_recs[rec_id] = raw
+
+            old_comments = data["comments"].pop(old_slug, {})
+            new_comments = data["comments"].setdefault(card.slug, {})
+            for comment_id, raw in old_comments.items():
+                raw["card_slug"] = card.slug
+                new_comments[comment_id] = raw
+
             self._save(data)
             return card
 
@@ -306,6 +331,35 @@ class FirestoreStore:
     def upsert_card(self, card: Card) -> Card:
         card.updated_at = utc_now_iso()
         self._cards.document(card.slug).set(card.model_dump())
+        return card
+
+    def rename_card(self, old_slug: str, card: Card) -> Card:
+        if old_slug == card.slug:
+            return self.upsert_card(card)
+        card.updated_at = utc_now_iso()
+        self._cards.document(card.slug).set(card.model_dump())
+
+        for old_col, new_col in (
+            (self._recipients(old_slug), self._recipients(card.slug)),
+            (self._comments(old_slug), self._comments(card.slug)),
+        ):
+            batch = self._client.batch()
+            ops = 0
+            for doc in old_col.stream():
+                if not doc.exists:
+                    continue
+                payload = doc.to_dict() or {}
+                payload["card_slug"] = card.slug
+                batch.set(new_col.document(doc.id), payload)
+                ops += 1
+                if ops >= 400:
+                    batch.commit()
+                    batch = self._client.batch()
+                    ops = 0
+            if ops:
+                batch.commit()
+
+        self.delete_card(old_slug)
         return card
 
     def delete_card(self, slug: str) -> None:

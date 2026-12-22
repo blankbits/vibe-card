@@ -95,6 +95,7 @@ class Card(BaseModel):
     comments_enabled: bool = True
     allow_photo_download: bool = True
     intro_text: str = ""
+    previous_slugs: List[str] = Field(default_factory=list)
     created_at: str = Field(default_factory=utc_now_iso)
     updated_at: str = Field(default_factory=utc_now_iso)
 

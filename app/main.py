@@ -387,6 +387,15 @@ def create_app(
     ):
         card = data_store.get_card(slug)
         if not card:
+            moved = next((c for c in data_store.list_cards() if slug in c.previous_slugs), None)
+            if moved:
+                params = []
+                if t:
+                    params.append(f"t={quote(t)}")
+                if preview == "1":
+                    params.append("preview=1")
+                qs = f"?{'&'.join(params)}" if params else ""
+                return RedirectResponse(url=f"/c/{quote(moved.slug)}{qs}", status_code=302)
             raise HTTPException(status_code=404, detail="Holiday card not found")
         recipient = data_store.get_recipient_by_token(slug, t) if t else None
         comments = data_store.list_comments(slug) if card.comments_enabled else []
@@ -759,8 +768,26 @@ def create_app(
         if not auth.is_authenticated(request):
             return RedirectResponse(url="/admin/login", status_code=303)
 
-        target_slug = slugify(existing_slug or slug or title)
-        existing = data_store.get_card(target_slug)
+        clean_subtitle = subtitle.strip()[:60] or "WINTER 2026"
+        existing = data_store.get_card(existing_slug.strip()) if existing_slug.strip() else None
+        rename_from_slug: Optional[str] = None
+        slug_collision_notice: Optional[str] = None
+
+        if existing:
+            desired_slug = slugify(clean_subtitle)
+            if desired_slug != existing.slug:
+                if data_store.get_card(desired_slug) is None:
+                    target_slug = desired_slug
+                    rename_from_slug = existing.slug
+                else:
+                    target_slug = existing.slug
+                    slug_collision_notice = f"Card saved (URL kept as /c/{existing.slug} because /c/{desired_slug} is already in use)"
+            else:
+                target_slug = existing.slug
+        else:
+            target_slug = slugify(slug or clean_subtitle or title)
+            existing = data_store.get_card(target_slug)
+
         chosen_theme = theme if theme in THEMES else DEFAULT_THEME
 
         photo_key = existing.photo_key if existing else None
@@ -778,13 +805,13 @@ def create_app(
             raw_photo = await photo_file.read()
             if len(raw_photo) > cfg.max_photo_bytes:
                 return RedirectResponse(
-                    url=f"/admin?card_slug={quote(target_slug)}&notice=Photo+exceeds+10+MB+limit",
+                    url=f"/admin?card_slug={quote(existing.slug if existing else target_slug)}&notice=Photo+exceeds+10+MB+limit",
                     status_code=303,
                 )
             ctype = photo_file.content_type or mimetypes.guess_type(photo_file.filename)[0] or "image/jpeg"
             if ctype not in ALLOWED_PHOTO_TYPES:
                 return RedirectResponse(
-                    url=f"/admin?card_slug={quote(target_slug)}&notice=Unsupported+photo+format",
+                    url=f"/admin?card_slug={quote(existing.slug if existing else target_slug)}&notice=Unsupported+photo+format",
                     status_code=303,
                 )
             ext = Path(photo_file.filename).suffix.lower() or ".jpg"
@@ -804,13 +831,13 @@ def create_app(
             raw_video = await video_file.read()
             if len(raw_video) > cfg.max_video_bytes:
                 return RedirectResponse(
-                    url=f"/admin?card_slug={quote(target_slug)}&notice=Video+exceeds+28+MB+limit.+Try+compressing+or+using+an+external+MP4+link.",
+                    url=f"/admin?card_slug={quote(existing.slug if existing else target_slug)}&notice=Video+exceeds+28+MB+limit.+Try+compressing+or+using+an+external+MP4+link.",
                     status_code=303,
                 )
             ctype = video_file.content_type or mimetypes.guess_type(video_file.filename)[0] or "video/mp4"
             if ctype not in ALLOWED_VIDEO_TYPES:
                 return RedirectResponse(
-                    url=f"/admin?card_slug={quote(target_slug)}&notice=Unsupported+video+format+(use+MP4,+WebM,+or+MOV)",
+                    url=f"/admin?card_slug={quote(existing.slug if existing else target_slug)}&notice=Unsupported+video+format+(use+MP4,+WebM,+or+MOV)",
                     status_code=303,
                 )
             ext = Path(video_file.filename).suffix.lower() or ".mp4"
@@ -820,10 +847,15 @@ def create_app(
                 media_store.delete(video_key)
             video_key = new_vkey
 
+        prev_slugs = list(existing.previous_slugs) if existing else []
+        if rename_from_slug and rename_from_slug not in prev_slugs:
+            prev_slugs.append(rename_from_slug)
+        prev_slugs = [s for s in prev_slugs if s != target_slug]
+
         card = Card(
             slug=target_slug,
             title=title.strip()[:120] or "Warmest Wishes",
-            subtitle=subtitle.strip()[:60] or "WINTER 2026",
+            subtitle=clean_subtitle,
             message=message.strip()[:4000],
             signature=signature.strip()[:80] or "With love,",
             sender_name=sender_name.strip()[:80] or "From Us",
@@ -835,11 +867,17 @@ def create_app(
             comments_enabled=comments_enabled == "1",
             allow_photo_download=allow_photo_download == "1",
             intro_text=intro_text.strip()[:600],
+            previous_slugs=prev_slugs,
             created_at=existing.created_at if existing else Card(slug=target_slug, title="", message="").created_at,
         )
-        data_store.upsert_card(card)
+        if rename_from_slug:
+            data_store.rename_card(rename_from_slug, card)
+            notice = quote(f"Card saved (URL updated to /c/{card.slug})")
+        else:
+            data_store.upsert_card(card)
+            notice = quote(slug_collision_notice) if slug_collision_notice else "Card+saved"
         return RedirectResponse(
-            url=f"/admin?card_slug={quote(card.slug)}&notice=Card+saved",
+            url=f"/admin?card_slug={quote(card.slug)}&notice={notice}",
             status_code=303,
         )
 

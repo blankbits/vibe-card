@@ -86,6 +86,9 @@ def test_home_seeds_demo_card_and_has_snowflake_no_vibe_card_branding(client: Te
     assert admin_page.text.index("Card Name") < admin_page.text.index("Card Headline")
     assert "Personal Note" in admin_page.text
     assert 'id="card-intro-text"' in admin_page.text
+    assert "Card Content &amp; Media" not in admin_page.text
+    assert '<h1 class="panel-title">Card Content</h1>' in admin_page.text
+    assert "WINTER 2026 <span>Warmest Wishes</span>" in admin_page.text
     assert "vibe card" not in admin_page.text.lower()
 
     # Editing landing page intro text in Sender Studio updates the home page
@@ -109,6 +112,75 @@ def test_home_seeds_demo_card_and_has_snowflake_no_vibe_card_branding(client: Te
     updated_home = client.get("/")
     assert "Welcome to our annual family card archive — open the envelope below!" in updated_home.text
     assert 'class="page-card theme-winter-sky"' in updated_home.text
+
+
+def test_renaming_card_name_updates_url_and_preserves_data(client: TestClient) -> None:
+    login_admin(client)
+    client.get("/")  # seed winter-2026
+
+    # Add a recipient with a read receipt and a guestbook comment before renaming
+    client.post(
+        "/admin/cards/winter-2026/recipients",
+        data={"recipient_lines": "To\tEmail\nAunt Clara\tclara@example.com"},
+        follow_redirects=False,
+    )
+    clara = next(r for r in client.app.state.store.list_recipients("winter-2026") if r.email == "clara@example.com")
+    client.post("/api/cards/winter-2026/receipt", json={"token": clara.token, "event": "opened"})
+    client.post(
+        "/c/winter-2026/comments",
+        data={"author_name": "Aunt Clara", "body": "Lovely photo!", "token": clara.token},
+    )
+
+    # Rename Card Name (subtitle) from WINTER 2026 -> Holidays 2026
+    rename_resp = client.post(
+        "/admin/cards",
+        data={
+            "existing_slug": "winter-2026",
+            "subtitle": "Holidays 2026",
+            "title": "Happy Holidays",
+            "intro_text": "Open our card!",
+            "message": "Warm wishes!",
+            "signature": "With love,",
+            "sender_name": "The Brandt & Senturia Family",
+            "theme": "frost-blue",
+            "comments_enabled": "1",
+            "allow_photo_download": "1",
+        },
+        follow_redirects=False,
+    )
+    assert rename_resp.status_code == 303
+    assert "card_slug=holidays-2026" in rename_resp.headers["location"]
+
+    # Card moved to new slug with recipients, receipt counts, and comments preserved
+    assert client.app.state.store.get_card("winter-2026") is None
+    renamed = client.app.state.store.get_card("holidays-2026")
+    assert renamed is not None
+    assert renamed.subtitle == "Holidays 2026"
+    assert "winter-2026" in renamed.previous_slugs
+
+    moved_recs = client.app.state.store.list_recipients("holidays-2026")
+    moved_clara = next(r for r in moved_recs if r.email == "clara@example.com")
+    assert moved_clara.card_slug == "holidays-2026"
+    assert moved_clara.token == clara.token
+    assert moved_clara.open_count == 1
+
+    moved_comments = client.app.state.store.list_comments("holidays-2026")
+    assert any(c.body == "Lovely photo!" and c.card_slug == "holidays-2026" for c in moved_comments)
+
+    # New URL renders cleanly with personalized token and comment
+    new_card_page = client.get(f"/c/holidays-2026?t={clara.token}")
+    assert new_card_page.status_code == 200
+    assert "For Aunt Clara" in new_card_page.text
+    assert "Lovely photo!" in new_card_page.text
+
+    # Old URL redirects gracefully to the new URL preserving the recipient token
+    old_url_resp = client.get(f"/c/winter-2026?t={clara.token}", follow_redirects=False)
+    assert old_url_resp.status_code == 302
+    assert old_url_resp.headers["location"] == f"/c/holidays-2026?t={clara.token}"
+
+    # Exported TSV uses the new card URL
+    tsv_resp = client.get("/admin/cards/holidays-2026/recipients.tsv")
+    assert f"/c/holidays-2026?t={clara.token}" in tsv_resp.text
 
 
 def test_card_shows_message_directly_below_photo_without_flip(client: TestClient) -> None:

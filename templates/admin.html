@@ -44,7 +44,7 @@
         href="/admin?card_slug={{ c.slug }}"
         class="switcher-pill {% if active_card and active_card.slug == c.slug and not creating_new %}active{% endif %}"
       >
-        {{ c.title }} <span>{{ c.subtitle }}</span>
+        {{ c.subtitle }} <span>{{ c.title }}</span>
       </a>
     {% endfor %}
   </nav>
@@ -76,8 +76,12 @@
     <section class="admin-panel">
       <div class="panel-header">
         <div>
-          <p class="admin-eyebrow">{% if creating_new %}Create New Card{% else %}Card Content &amp; Media{% endif %}</p>
-          <h1 class="panel-title">{% if creating_new %}New Holiday Card{% else %}{{ active_card.title }}{% endif %}</h1>
+          {% if creating_new %}
+            <p class="admin-eyebrow">Create New Card</p>
+            <h1 class="panel-title">New Holiday Card</h1>
+          {% else %}
+            <h1 class="panel-title">Card Content</h1>
+          {% endif %}
         </div>
         {% if active_card and not creating_new %}
           <code class="slug-badge">/c/{{ active_card.slug }}</code>
@@ -90,7 +94,7 @@
         {% else %}
           <div class="field-row">
             <label for="card-slug">URL Slug</label>
-            <input id="card-slug" name="slug" type="text" placeholder="e.g. winter-2026" />
+            <input id="card-slug" name="slug" type="text" placeholder="Auto-generated from Card Name (optional)" />
           </div>
         {% endif %}
 
