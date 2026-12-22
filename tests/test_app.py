@@ -67,6 +67,8 @@ def test_home_seeds_demo_card_and_has_snowflake_no_vibe_card_branding(client: Te
 
     login_page = client.get("/admin/login")
     assert login_page.status_code == 200
+    assert "admin-home-icon" in login_page.text
+    assert "Back to Holiday Card" not in login_page.text
     assert "admin-pencil" not in login_page.text
     assert "admin-snowflake" not in login_page.text
     assert "Sender Studio" not in login_page.text

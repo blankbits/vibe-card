@@ -6,7 +6,10 @@
 {% block content %}
 <main class="login-shell">
   <section class="login-card">
-    <a href="/" class="admin-back-link">&larr; Back to Holiday Card</a>
+    <a href="/" class="admin-back-link" aria-label="Home">
+      {% set icon_class = "admin-home-icon" %}
+      {% include "partials/home_icon.html" %}
+    </a>
     <h1 class="admin-heading">Sender Sign In</h1>
     <p class="admin-subtext">Enter your sender passphrase to edit cards, upload media, generate personal links, and view read receipts.</p>
 
