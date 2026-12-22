@@ -724,6 +724,25 @@
       }
     });
   }
+
+  // ---------------- Admin Live Theme Swatch Preview ----------------
+  const themeSelect = document.getElementById("card-theme");
+  const swatchStrip = document.getElementById("theme-swatch-preview");
+  if (themeSelect && swatchStrip) {
+    const syncThemeSwatches = () => {
+      const opt = themeSelect.options[themeSelect.selectedIndex];
+      if (!opt) return;
+      ["bg", "envelope", "seal", "paper"].forEach((part) => {
+        const dot = swatchStrip.querySelector(`[data-swatch="${part}"]`);
+        const color = opt.dataset[part];
+        if (dot && color) {
+          dot.style.background = color;
+        }
+      });
+    };
+    themeSelect.addEventListener("change", syncThemeSwatches);
+    syncThemeSwatches();
+  }
 })();
 
 

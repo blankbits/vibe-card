@@ -7,22 +7,46 @@ from typing import List, Literal, Optional
 from pydantic import BaseModel, Field
 
 
-THEMES: dict[str, dict[str, str]] = {
+THEMES: dict[str, dict[str, object]] = {
     "evergreen": {
         "label": "Evergreen & Champagne Gold",
         "description": "Deep forest pine envelope, brushed gold wax seal, warm cotton paper.",
+        "swatches": {
+            "bg": "linear-gradient(135deg, #0f2019, #1b362a)",
+            "envelope": "#1f3c30",
+            "seal": "radial-gradient(circle at 32% 28%, #d7b774, #a9833d 62%, #765822)",
+            "paper": "#fbf8f1",
+        },
     },
     "crimson": {
         "label": "Crimson & Ivory",
         "description": "Rich burgundy stationery, embossed gold accents, warm linen card.",
+        "swatches": {
+            "bg": "linear-gradient(135deg, #2c0f15, #471822)",
+            "envelope": "#551d29",
+            "seal": "radial-gradient(circle at 32% 28%, #dfbf7f, #ae8740 64%, #7a5b24)",
+            "paper": "#fdfaf3",
+        },
     },
     "winter-sky": {
         "label": "Winter Twilight",
         "description": "Deep slate-blue envelope, brushed silver-gold seal, crisp snow paper.",
+        "swatches": {
+            "bg": "linear-gradient(135deg, #101b29, #1d3147)",
+            "envelope": "#233a54",
+            "seal": "radial-gradient(circle at 32% 28%, #dec288, #aa8948 64%, #735a29)",
+            "paper": "#faf9f5",
+        },
     },
     "frost-blue": {
         "label": "Frost Blue & Champagne Gold",
         "description": "Medium-light winter blue backdrop, slate-blue envelope, brushed gold wax seal, ivory paper.",
+        "swatches": {
+            "bg": "linear-gradient(135deg, #5c8db5, #8cb4d4)",
+            "envelope": "#47749b",
+            "seal": "radial-gradient(circle at 32% 28%, #e4c786, #b79047 64%, #826227)",
+            "paper": "#fcfaf6",
+        },
     },
 }
 

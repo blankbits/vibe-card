@@ -35,7 +35,7 @@
 
   {% if cards %}
   <form method="get" action="/admin" class="card-switcher" aria-label="Select card to edit">
-    <label for="card-switcher-select" class="sr-only">Select card to edit</label>
+    <label for="card-switcher-select" class="card-switcher-label">Select Card</label>
     <select
       id="card-switcher-select"
       name="card_slug"
@@ -135,12 +135,38 @@
 
         <div class="field-row">
           <label for="card-theme">Stationery Theme</label>
+          {% set current_theme = 'evergreen' if creating_new else active_card.theme %}
+          {% set active_swatches = (themes[current_theme] if current_theme in themes else themes['evergreen']).swatches %}
           <select id="card-theme" name="theme">
-            {% set current_theme = 'evergreen' if creating_new else active_card.theme %}
             {% for key, meta in themes.items() %}
-              <option value="{{ key }}" {% if key == current_theme %}selected{% endif %}>{{ meta.label }} — {{ meta.description }}</option>
+              <option
+                value="{{ key }}"
+                data-bg="{{ meta.swatches.bg }}"
+                data-envelope="{{ meta.swatches.envelope }}"
+                data-seal="{{ meta.swatches.seal }}"
+                data-paper="{{ meta.swatches.paper }}"
+                {% if key == current_theme %}selected{% endif %}
+              >{{ meta.label }}</option>
             {% endfor %}
           </select>
+          <div id="theme-swatch-preview" class="theme-swatch-strip" aria-label="Selected theme colors">
+            <span class="theme-swatch-chip">
+              <span class="theme-swatch-dot" data-swatch="bg" style="background: {{ active_swatches.bg }};"></span>
+              <span>Backdrop</span>
+            </span>
+            <span class="theme-swatch-chip">
+              <span class="theme-swatch-dot" data-swatch="envelope" style="background: {{ active_swatches.envelope }};"></span>
+              <span>Envelope</span>
+            </span>
+            <span class="theme-swatch-chip">
+              <span class="theme-swatch-dot" data-swatch="seal" style="background: {{ active_swatches.seal }};"></span>
+              <span>Wax Seal</span>
+            </span>
+            <span class="theme-swatch-chip">
+              <span class="theme-swatch-dot" data-swatch="paper" style="background: {{ active_swatches.paper }};"></span>
+              <span>Paper</span>
+            </span>
+          </div>
         </div>
 
         <div class="media-upload-box">
