@@ -99,6 +99,8 @@ def test_home_seeds_demo_card_and_has_snowflake_no_vibe_card_branding(client: Te
     assert 'id="recipients-table"' not in admin_page.text
     assert 'id="read-receipts-panel"' in admin_page.text
     assert 'id="receipt-tracking-table"' in admin_page.text
+    assert "storage-pill" not in admin_page.text
+    assert "Local Dev Storage" not in admin_page.text
     assert admin_page.text.index('id="comments-panel"') < admin_page.text.index('id="read-receipts-panel"')
     assert "vibe card" not in admin_page.text.lower()
 

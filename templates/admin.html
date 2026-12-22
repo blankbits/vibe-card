@@ -12,13 +12,6 @@
         {% include "partials/home_icon.html" %}
         <span>Sender Studio</span>
       </a>
-      <span class="storage-pill">
-        {% if storage_backend == "gcp" %}
-          Firestore &middot; GCS ({{ gcs_bucket }})
-        {% else %}
-          Local Dev Storage
-        {% endif %}
-      </span>
     </div>
     <div class="admin-nav-actions">
       {% if active_card and not creating_new %}

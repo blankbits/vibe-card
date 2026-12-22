@@ -35,8 +35,8 @@
   --admin-border: #e3dac8;
   --admin-ink: #1f2421;
   --admin-muted: #626863;
-  --admin-primary: #1f3c30;
-  --admin-primary-hover: #2a4f40;
+  --admin-primary: #233a54;
+  --admin-primary-hover: #2b4766;
   --danger: #9e2a2b;
 }
 
@@ -1290,16 +1290,6 @@ body.page-admin {
   display: block;
 }
 
-.storage-pill {
-  font-size: 0.74rem;
-  font-weight: 500;
-  background: #f7f2e6;
-  color: #6b5320;
-  border: 1px solid var(--gold-hairline-soft);
-  padding: 4px 10px;
-  border-radius: 999px;
-}
-
 .admin-nav-actions {
   display: flex;
   align-items: center;
@@ -1315,59 +1305,53 @@ body.page-admin {
 .admin-btn-outline,
 .admin-btn-ghost,
 .admin-btn-dark,
-.admin-btn-gold {
+.admin-btn-gold,
+body.page-admin .primary-btn {
   appearance: none;
-  border-radius: 7px;
-  padding: 8px 14px;
-  font-size: 0.84rem;
+  border: 1px solid var(--admin-primary);
+  background: var(--admin-primary);
+  color: #ffffff;
+  border-radius: 8px;
+  padding: 9px 16px;
+  font-family: var(--font-sans);
+  font-size: 0.86rem;
   font-weight: 500;
+  letter-spacing: 0.01em;
+  line-height: 1.25;
   text-decoration: none;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
+  box-shadow: none;
+  transition: background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
-.admin-btn-outline {
-  border: 1px solid var(--admin-border);
-  background: var(--admin-surface);
-  color: var(--admin-ink);
-}
-
-.admin-btn-outline:hover {
-  background: #f8f4eb;
-  border-color: var(--gold);
-}
-
-.admin-btn-ghost {
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--admin-muted);
-}
-
-.admin-btn-ghost:hover {
-  color: var(--admin-ink);
-}
-
-.admin-btn-dark {
-  border: none;
-  background: var(--admin-primary);
-  color: #ffffff;
-}
-
-.admin-btn-dark:hover {
+.admin-btn-outline:hover,
+.admin-btn-ghost:hover,
+.admin-btn-dark:hover,
+.admin-btn-gold:hover,
+body.page-admin .primary-btn:hover {
   background: var(--admin-primary-hover);
+  border-color: var(--admin-primary-hover);
+  color: #ffffff;
+  filter: none;
+  transform: none;
+  box-shadow: none;
 }
 
-.admin-btn-gold {
-  border: 1px solid rgba(156, 121, 52, 0.4);
-  background: #f8f1df;
-  color: #5c4516;
-  font-weight: 600;
+.admin-btn-outline:focus-visible,
+.admin-btn-ghost:focus-visible,
+.admin-btn-dark:focus-visible,
+.admin-btn-gold:focus-visible,
+body.page-admin .primary-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(35, 58, 84, 0.28);
 }
 
-.admin-btn-gold:hover {
-  background: #f2e5c6;
+body.page-admin .admin-form > button[type="submit"]:not(.full-width) {
+  align-self: flex-start;
 }
 
 .admin-shell {
@@ -1411,35 +1395,45 @@ body.page-admin {
   margin-bottom: 20px;
 }
 
-.card-switcher-select {
+.card-switcher-select,
+body.page-admin .field-row select {
   appearance: none;
   -webkit-appearance: none;
   background-color: var(--admin-primary);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23e5cfa0' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 14px center;
   border: 1px solid var(--admin-primary);
   color: #ffffff;
-  padding: 9px 38px 9px 16px;
-  border-radius: 999px;
+  padding: 9px 38px 9px 14px;
+  border-radius: 8px;
   font-family: var(--font-sans);
-  font-size: 0.88rem;
+  font-size: 0.86rem;
   font-weight: 500;
+  line-height: 1.25;
   cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.card-switcher-select {
   min-width: 180px;
-  transition: background-color 0.16s ease, box-shadow 0.16s ease;
 }
 
-.card-switcher-select:hover {
+.card-switcher-select:hover,
+body.page-admin .field-row select:hover {
   background-color: var(--admin-primary-hover);
+  border-color: var(--admin-primary-hover);
 }
 
-.card-switcher-select:focus-visible {
+.card-switcher-select:focus-visible,
+body.page-admin .field-row select:focus {
   outline: none;
-  box-shadow: 0 0 0 3px rgba(198, 165, 92, 0.35);
+  border-color: var(--admin-primary-hover);
+  box-shadow: 0 0 0 3px rgba(35, 58, 84, 0.28);
 }
 
-.card-switcher-select option {
+.card-switcher-select option,
+body.page-admin .field-row select option {
   background: var(--admin-surface);
   color: var(--admin-ink);
 }
@@ -1778,41 +1772,45 @@ body.page-admin {
   flex-wrap: wrap;
 }
 
-.mini-btn {
+.mini-btn,
+.gmail-mini-btn,
+.danger-btn {
   appearance: none;
-  border: 1px solid var(--admin-border);
-  background: #ffffff;
-  color: var(--admin-ink);
-  padding: 5px 9px;
-  border-radius: 6px;
-  font-size: 0.78rem;
+  border: 1px solid var(--admin-primary);
+  background: var(--admin-primary);
+  color: #ffffff;
+  padding: 6px 11px;
+  border-radius: 8px;
+  font-family: var(--font-sans);
+  font-size: 0.8rem;
   font-weight: 500;
+  line-height: 1.2;
   text-decoration: none;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
-.mini-btn:hover {
-  background: #f6f1e6;
-  border-color: var(--gold);
-}
-
-.gmail-mini-btn {
-  background: #faf5e8;
-  border-color: var(--gold-hairline);
-  color: #6b5017;
-}
-
+.mini-btn:hover,
 .gmail-mini-btn:hover {
-  background: #f2e6c9;
-}
-
-.danger-btn {
-  color: var(--danger);
-  border-color: #ecd1d2;
+  background: var(--admin-primary-hover);
+  border-color: var(--admin-primary-hover);
+  color: #ffffff;
 }
 
 .danger-btn:hover {
-  background: #fcebec;
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #ffffff;
+}
+
+.mini-btn:focus-visible,
+.gmail-mini-btn:focus-visible,
+.danger-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(35, 58, 84, 0.28);
 }
 
 .empty-cell {
