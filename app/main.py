@@ -743,6 +743,7 @@ def create_app(
         existing_slug: str = Form(default=""),
         title: str = Form(...),
         subtitle: str = Form(default="WINTER 2026"),
+        intro_text: str = Form(default=""),
         message: str = Form(...),
         signature: str = Form(default="With love,"),
         sender_name: str = Form(default=""),
@@ -833,6 +834,7 @@ def create_app(
             video_external_url=ext_video,
             comments_enabled=comments_enabled == "1",
             allow_photo_download=allow_photo_download == "1",
+            intro_text=intro_text.strip()[:600],
             created_at=existing.created_at if existing else Card(slug=target_slug, title="", message="").created_at,
         )
         data_store.upsert_card(card)

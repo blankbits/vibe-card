@@ -49,12 +49,18 @@ def test_home_seeds_demo_card_and_has_snowflake_no_vibe_card_branding(client: Te
     assert "brand-home-icon" in home.text
     assert "%3Crect x='4' y='12' width='56' height='40' rx='6' fill='%237ba8cc' stroke='%23e6eef5'" in home.text
     assert "%3Ctext" not in home.text.lower()
+    assert "snow-canvas" not in home.text
+    assert "toggle-snow-btn" not in home.text
+    assert "Pause Snow" not in home.text
+    assert "Manage Cards &amp; Receipts" not in home.text
     assert "vibe card" not in home.text.lower()
 
     card_page = client.get("/c/winter-2026")
     assert card_page.status_code == 200
     assert "brand-home-icon" in card_page.text
     assert "wax-snowflake" in card_page.text
+    assert "snow-canvas" in card_page.text
+    assert "toggle-snow-btn" in card_page.text
     assert "vibe card" not in card_page.text.lower()
 
     login_page = client.get("/admin/login")
@@ -73,7 +79,35 @@ def test_home_seeds_demo_card_and_has_snowflake_no_vibe_card_branding(client: Te
     assert "admin-pencil" not in admin_page.text
     assert "admin-snowflake" not in admin_page.text
     assert "Holiday Card Studio" not in admin_page.text
+    assert "Season / Subtitle" not in admin_page.text
+    assert "Personal Holiday Note" not in admin_page.text
+    assert "Card Name" in admin_page.text
+    assert "Card Headline" in admin_page.text
+    assert admin_page.text.index("Card Name") < admin_page.text.index("Card Headline")
+    assert "Personal Note" in admin_page.text
+    assert 'id="card-intro-text"' in admin_page.text
     assert "vibe card" not in admin_page.text.lower()
+
+    # Editing landing page intro text in Sender Studio updates the home page
+    save_intro = client.post(
+        "/admin/cards",
+        data={
+            "existing_slug": "winter-2026",
+            "subtitle": "Winter 2026",
+            "title": "Warmest Wishes",
+            "intro_text": "Welcome to our annual family card archive — open the envelope below!",
+            "message": "Happy holidays!",
+            "signature": "With love,",
+            "sender_name": "The Brandt & Senturia Family",
+            "theme": "frost-blue",
+            "comments_enabled": "1",
+            "allow_photo_download": "1",
+        },
+        follow_redirects=False,
+    )
+    assert save_intro.status_code == 303
+    updated_home = client.get("/")
+    assert "Welcome to our annual family card archive — open the envelope below!" in updated_home.text
 
 
 def test_card_shows_message_directly_below_photo_without_flip(client: TestClient) -> None:

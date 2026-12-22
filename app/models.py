@@ -94,6 +94,7 @@ class Card(BaseModel):
     video_external_url: Optional[str] = None
     comments_enabled: bool = True
     allow_photo_download: bool = True
+    intro_text: str = ""
     created_at: str = Field(default_factory=utc_now_iso)
     updated_at: str = Field(default_factory=utc_now_iso)
 
@@ -114,6 +115,20 @@ class Card(BaseModel):
 
     def has_video(self) -> bool:
         return bool(self.resolved_video_src())
+
+    def resolved_intro_text(self) -> str:
+        if self.intro_text.strip():
+            return self.intro_text.strip()
+        if self.has_video():
+            return (
+                f"A personal holiday card from {self.sender_name}. "
+                "Open the wax-sealed envelope to read this year's note, "
+                "watch a short video greeting, and sign the family & friends guestbook."
+            )
+        return (
+            f"A personal holiday card from {self.sender_name}. "
+            "Open the wax-sealed envelope to read this year's note and sign the family & friends guestbook."
+        )
 
 
 class Recipient(BaseModel):

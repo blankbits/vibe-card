@@ -96,17 +96,22 @@
 
         <div class="two-col">
           <div class="field-row">
-            <label for="card-title">Card Headline</label>
-            <input id="card-title" name="title" type="text" required value="{{ '' if creating_new else active_card.title }}" placeholder="Warmest Wishes" />
+            <label for="card-subtitle">Card Name</label>
+            <input id="card-subtitle" name="subtitle" type="text" value="{{ 'WINTER 2026' if creating_new else active_card.subtitle }}" placeholder="e.g. Winter 2026" />
           </div>
           <div class="field-row">
-            <label for="card-subtitle">Season / Subtitle</label>
-            <input id="card-subtitle" name="subtitle" type="text" value="{{ 'WINTER 2026' if creating_new else active_card.subtitle }}" placeholder="WINTER 2026" />
+            <label for="card-title">Card Headline</label>
+            <input id="card-title" name="title" type="text" required value="{{ '' if creating_new else active_card.title }}" placeholder="Warmest Wishes" />
           </div>
         </div>
 
         <div class="field-row">
-          <label for="card-message">Personal Holiday Note (shown directly below the photo)</label>
+          <label for="card-intro-text">Landing Page Intro (shown on the home page next to the preview photo)</label>
+          <textarea id="card-intro-text" name="intro_text" rows="3" placeholder="A personal holiday card from ... Open the wax-sealed envelope to read this year's note and sign the family &amp; friends guestbook.">{{ '' if creating_new else active_card.resolved_intro_text() }}</textarea>
+        </div>
+
+        <div class="field-row">
+          <label for="card-message">Personal Note (shown directly below the photo)</label>
           <textarea id="card-message" name="message" rows="6" required placeholder="Write your message for friends and family...">{{ '' if creating_new else active_card.message }}</textarea>
         </div>
 
