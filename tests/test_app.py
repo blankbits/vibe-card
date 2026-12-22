@@ -347,13 +347,19 @@ def test_tsv_multi_email_and_cc_upload_and_mail_merge(client: TestClient) -> Non
     evil_row = next(r for r in initial_rows if r["Email"] == "evil@example.com")
     assert evil_row["To"].startswith("'")
 
-    # Admin page wires per-recipient TSV To & CC into Gmail compose URLs and reads CC from sheet in Apps Script
+    # Admin page wires per-recipient TSV To & CC into Gmail compose URLs and personal Gmail Apps Script (no Workspace clutter)
     import html
     admin_html = client.get("/admin?card_slug=winter-2026").text
+    unescaped = html.unescape(admin_html)
     assert "to=TOM%40example.com%2C+sarah%40example.com" in admin_html
     assert "cc=rsenturia%40gmail.com%2C+co%40example.com" in admin_html
-    assert "DEFAULT_CC" not in html.unescape(admin_html)
-    assert "const cc = ccCol !== -1 ? String(row[ccCol] || '').trim() : '';" in html.unescape(admin_html)
+    assert "DEFAULT_CC" not in unescaped
+    assert "Workspace" not in admin_html
+    assert "copy-merge-template-btn" not in admin_html
+    assert "gmail-merge-template-code" not in admin_html
+    assert "DRY_RUN_LIMIT = 3" in unescaped
+    assert 'if (status && status !== "Drafted") continue;' in unescaped
+    assert 'const cc = ccCol !== -1 ? String(row[ccCol] || "").trim() : "";' in unescaped
 
 
 def test_guestbook_comments_and_moderation(client: TestClient) -> None:

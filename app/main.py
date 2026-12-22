@@ -3,6 +3,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
+import json
 import mimetypes
 import re
 import secrets
@@ -222,62 +223,67 @@ def build_gmail_compose_url(card: Card, recipient: Recipient, personal_url: str)
     return f"https://mail.google.com/mail/?{urlencode(params)}"
 
 
-def build_gmail_merge_template(card: Card) -> str:
-    lines = [
-        f"Subject: {card.title} — {card.subtitle} ({card.sender_name})",
-        "",
-        "Hi @To,",
-        "",
-        "We sent you a holiday card! Open your personal envelope here:",
-        "@Card Link",
-        "",
-        card.signature,
-        card.sender_name,
-    ]
-    return "\n".join(lines)
-
-
 def build_apps_script_snippet(card: Card) -> str:
-    safe_subject = f"{card.title} — {card.subtitle} ({card.sender_name})".replace('"', '\\"')
-    safe_sig = card.signature.replace('"', '\\"')
-    safe_sender = card.sender_name.replace('"', '\\"')
+    js_subject = json.dumps(f"{card.title} — {card.subtitle} ({card.sender_name})")
+    js_sig = json.dumps(card.signature)
+    js_sender = json.dumps(card.sender_name)
     return (
         "function sendHolidayCards() {\n"
-        "  const DRY_RUN_CREATE_DRAFTS = true; // Set to false to send immediately\n"
+        "  // 1) Leave true to preview sample drafts in Gmail; change to false to send.\n"
+        "  const DRY_RUN_CREATE_DRAFTS = true;\n"
+        "  const DRY_RUN_LIMIT = 3; // Sample drafts to create in dry run (0 = all rows)\n"
+        "\n"
+        "  // 2) Edit the email subject or body below before running, if desired.\n"
+        f"  const EMAIL_SUBJECT = {js_subject};\n"
+        "  const buildBody = (toName, cardLink) => [\n"
+        "    `Hi ${toName},`,\n"
+        '    "",\n'
+        '    "We sent you a holiday card! Open your personal envelope here:",\n'
+        "    cardLink,\n"
+        '    "",\n'
+        f"    {js_sig},\n"
+        f"    {js_sender},\n"
+        '  ].join("\\n");\n'
+        "\n"
         "  const sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();\n"
         "  const rows = sheet.getDataRange().getValues();\n"
         "  const headers = rows[0];\n"
         "  const idx = (name) => headers.indexOf(name);\n"
-        "  let sentCol = idx('Email Sent');\n"
+        '  const emailCol = idx("Email");\n'
+        '  const toCol = idx("To");\n'
+        '  const linkCol = idx("Card Link");\n'
+        '  const ccCol = idx("CC");\n'
+        "  if (emailCol === -1 || linkCol === -1) {\n"
+        '    throw new Error("Missing Email or Card Link column. Import the TSV with Tab separator.");\n'
+        "  }\n"
+        '  let sentCol = idx("Email Sent");\n'
         "  if (sentCol === -1) {\n"
         "    sentCol = headers.length;\n"
-        "    sheet.getRange(1, sentCol + 1).setValue('Email Sent');\n"
+        '    sheet.getRange(1, sentCol + 1).setValue("Email Sent");\n'
         "  }\n"
+        "\n"
+        "  let draftedCount = 0;\n"
         "  for (let i = 1; i < rows.length; i++) {\n"
         "    const row = rows[i];\n"
-        "    const email = String(row[idx('Email')] || '').trim();\n"
-        "    const toName = String(row[idx('To')] || 'Friend').trim();\n"
-        "    const cardLink = String(row[idx('Card Link')] || '').trim();\n"
-        "    const ccCol = idx('CC');\n"
-        "    const cc = ccCol !== -1 ? String(row[ccCol] || '').trim() : '';\n"
-        "    if (!email || !cardLink || row[sentCol]) continue;\n"
-        f'    const subject = "{safe_subject}";\n'
-        "    const body = [\n"
-        "      `Hi ${toName},`,\n"
-        "      '',\n"
-        "      'We sent you a holiday card! Open your personal envelope here:',\n"
-        "      cardLink,\n"
-        "      '',\n"
-        f'      "{safe_sig}",\n'
-        f'      "{safe_sender}"\n'
-        "    ].join('\\n');\n"
+        '    const email = String(row[emailCol] || "").trim();\n'
+        '    const toName = toCol !== -1 ? String(row[toCol] || "Friend").trim() : "Friend";\n'
+        '    const cardLink = String(row[linkCol] || "").trim();\n'
+        '    const cc = ccCol !== -1 ? String(row[ccCol] || "").trim() : "";\n'
+        '    const status = String(row[sentCol] || "").trim();\n'
+        "    if (!email || !cardLink) continue;\n"
+        "\n"
+        "    const body = buildBody(toName, cardLink);\n"
         "    const options = cc ? { cc } : {};\n"
         "    if (DRY_RUN_CREATE_DRAFTS) {\n"
-        "      GmailApp.createDraft(email, subject, body, options);\n"
-        "      sheet.getRange(i + 1, sentCol + 1).setValue('Drafted');\n"
+        "      if (status) continue; // Already drafted or sent\n"
+        "      GmailApp.createDraft(email, EMAIL_SUBJECT, body, options);\n"
+        '      sheet.getRange(i + 1, sentCol + 1).setValue("Drafted");\n'
+        "      draftedCount++;\n"
+        "      if (DRY_RUN_LIMIT > 0 && draftedCount >= DRY_RUN_LIMIT) break;\n"
         "    } else {\n"
-        "      GmailApp.sendEmail(email, subject, body, options);\n"
-        "      sheet.getRange(i + 1, sentCol + 1).setValue(new Date().toISOString());\n"
+        '      if (status && status !== "Drafted") continue; // Already sent\n'
+        "      GmailApp.sendEmail(email, EMAIL_SUBJECT, body, options);\n"
+        '      sheet.getRange(i + 1, sentCol + 1).setValue("Sent " + new Date().toISOString());\n'
         "    }\n"
         "  }\n"
         "}\n"
@@ -589,7 +595,6 @@ def create_app(
                 "stats": stats,
                 "themes": THEMES,
                 "base_url": base,
-                "gmail_merge_template": build_gmail_merge_template(active_card) if active_card else "",
                 "apps_script_snippet": build_apps_script_snippet(active_card) if active_card else "",
                 "notice": notice,
                 "storage_backend": cfg.storage_backend,

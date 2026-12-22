@@ -7,7 +7,7 @@ Personal animated online holiday cards built with **Python (FastAPI + Jinja2 + H
 - **Seasonal Stationery Themes:** Evergreen & Champagne Gold, Crimson & Ivory, and Winter Twilight, plus subtle toggleable snowfall.
 - **Optional Video Message:** Upload an MP4/WebM/MOV video (stored privately in Cloud Storage and streamed with HTTP Range `206` support for mobile scrubbing) or attach an external video URL.
 - **Bot-Safe Read Receipts & TSV `To` Greetings:** Upload or paste a recipient TSV (e.g. `To`, `Email`, optional `CC`) where both `Email` and `CC` accept comma-separated multiple addresses to personalize each card's greeting and generate tracked `/c/<slug>?t=<token>` links.
-- **Gmail Mail Merge Integration:** Export a Gmail/Google Sheets-ready TSV (`To`, `Email`, `CC`, `Card Link`) preserving any comma-separated `Email` and `CC` addresses from your TSV upload, copy a `@To` / `@Card Link` Gmail merge template or free Apps Script for personal `@gmail.com` accounts, or click **Gmail** next to any recipient for a pre-filled draft.
+- **Gmail Mail Merge Integration:** Export a Gmail/Google Sheets-ready TSV (`To`, `Email`, `CC`, `Card Link`) preserving any comma-separated `Email` and `CC` addresses from your TSV upload, copy the personal `@gmail.com` Apps Script (with sample draft preview and duplicate-safe sending), or click **Gmail** next to any recipient for a pre-filled draft.
 - **Shared Guestbook & Moderation:** HTMX-powered commenting right below the opened card, pre-filling recipient names from personalized links, with one-click moderation in `/admin`.
 
 ## Local Development

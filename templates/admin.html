@@ -242,30 +242,22 @@
             </a>
             <button
               type="button"
-              id="copy-merge-template-btn"
-              class="admin-btn-outline copy-target-btn"
-              data-copy-target="gmail-merge-template-code"
-            >
-              Copy Gmail Template
-            </button>
-            <button
-              type="button"
               id="copy-apps-script-btn"
               class="admin-btn-outline copy-target-btn"
               data-copy-target="apps-script-code"
             >
-              Copy Free Apps Script
+              Copy Gmail Apps Script
             </button>
           </div>
 
           <details class="merge-details">
-            <summary>How to mail-merge in Gmail (Workspace or free @gmail.com)</summary>
+            <summary>How to send via personal Gmail (@gmail.com)</summary>
             <ol class="merge-steps">
-              <li><strong>Download the TSV</strong> above and import it into a new Google Sheet (<em>File &rarr; Import</em>). Comma-separated multiple addresses in <code>Email</code> and <code>CC</code> stay cleanly separated from tab columns.</li>
-              <li><strong>Google Workspace Gmail:</strong> Click <em>Compose</em> &rarr; enable the <em>Mail Merge</em> icon in the <em>To</em> field &rarr; <em>Add from a spreadsheet</em> &rarr; select your Sheet. Then paste the template below (<code>@To</code> and <code>@Card Link</code> fill automatically).</li>
-              <li><strong>Free personal @gmail.com:</strong> In your imported Google Sheet, open <em>Extensions &rarr; Apps Script</em>, paste the Apps Script below, and run <code>sendHolidayCards</code>. Comma-separated multiple recipients in each row's <code>Email</code> and <code>CC</code> columns are applied automatically, and it creates Gmail drafts first by default (<code>DRY_RUN_CREATE_DRAFTS = true</code>).</li>
+              <li><strong>Download the TSV</strong> above and import it into a new Google Sheet (<em>File &rarr; Import &rarr; Upload</em>, separator type <strong>Tab</strong>). Comma-separated multiple addresses in <code>Email</code> and <code>CC</code> stay cleanly inside their columns.</li>
+              <li><strong>Add the Apps Script:</strong> In that Google Sheet, open <em>Extensions &rarr; Apps Script</em>, replace the starter code with the script below (edit <code>EMAIL_SUBJECT</code> or <code>buildBody</code> at the top if you want to customize the email wording), and click <strong>Save</strong>.</li>
+              <li><strong>Preview sample drafts:</strong> Click <strong>Run</strong> (<code>sendHolidayCards</code>) and authorize Sheets &amp; Gmail access. With <code>DRY_RUN_CREATE_DRAFTS = true</code>, it creates 3 sample drafts in your Gmail <em>Drafts</em> folder (and marks those rows <code>Drafted</code>) without sending anything.</li>
+              <li><strong>Send to everyone:</strong> Check the sample drafts in Gmail (and delete them if you like), then set <code>DRY_RUN_CREATE_DRAFTS = false</code>, click <strong>Save</strong>, and click <strong>Run</strong> again. Every row (including rows marked <code>Drafted</code>) is sent from your personal Gmail with its <code>To</code>, <code>Email</code>, <code>CC</code>, and unique <code>Card Link</code>, and stamped <code>Sent ...</code> in <code>Email Sent</code> so re-running never double-sends.</li>
             </ol>
-            <pre id="gmail-merge-template-code" class="merge-code">{{ gmail_merge_template }}</pre>
             <pre id="apps-script-code" class="merge-code">{{ apps_script_snippet }}</pre>
           </details>
         </div>
