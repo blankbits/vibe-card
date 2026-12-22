@@ -25,7 +25,6 @@
       </div>
     </div>
     <div class="home-copy">
-      <p class="eyebrow">{{ featured.subtitle }}</p>
       <h1 class="display-title">{{ featured.title }}</h1>
       <p class="lead-text">
         A personal holiday card from <strong>{{ featured.sender_name }}</strong>. Open the wax-sealed envelope to read this year's note{% if featured.has_video() %}, watch a short video greeting,{% endif %} and sign the family &amp; friends guestbook.
@@ -38,7 +37,7 @@
       <div class="archive-links">
         <span class="archive-label">More cards:</span>
         {% for c in cards %}
-          <a href="/c/{{ c.slug }}" class="archive-pill">{{ c.title }} ({{ c.subtitle }})</a>
+          <a href="/c/{{ c.slug }}" class="archive-pill">{{ c.title }}</a>
         {% endfor %}
       </div>
       {% endif %}

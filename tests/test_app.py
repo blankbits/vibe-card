@@ -78,6 +78,9 @@ def test_card_shows_message_directly_below_photo_without_flip(client: TestClient
     assert "flip-to-back-btn" not in page.text
     assert "tab-back" not in page.text
     assert "Edit in Studio" not in page.text
+    assert "WINTER 2026" not in page.text
+    assert "Leave a Note" in page.text
+    assert "Leave a Holiday Note" not in page.text
 
 
 def test_admin_auth_protects_dashboard_and_csv(client: TestClient) -> None:

@@ -27,7 +27,6 @@
 >
   <!-- Stage 1: Wax-Sealed Envelope -->
   <section class="envelope-stage" id="envelope-stage" aria-label="Sealed holiday card envelope">
-    <p class="envelope-kicker">{{ card.subtitle }}</p>
     <h1 class="envelope-heading">
       {% if recipient %}
         For {{ recipient.envelope_label() }}
@@ -95,7 +94,6 @@
         </div>
 
         <header class="card-title-block">
-          <p class="card-subtitle">{{ card.subtitle }}</p>
           <h2 class="card-title">{{ card.title }}</h2>
           {% if card.has_video() %}
             <a href="#video-greeting" class="media-badge">Video Greeting Below &darr;</a>
