@@ -108,6 +108,7 @@ def test_home_seeds_demo_card_and_has_snowflake_no_vibe_card_branding(client: Te
     assert save_intro.status_code == 303
     updated_home = client.get("/")
     assert "Welcome to our annual family card archive — open the envelope below!" in updated_home.text
+    assert 'class="page-card theme-winter-sky"' in updated_home.text
 
 
 def test_card_shows_message_directly_below_photo_without_flip(client: TestClient) -> None:
