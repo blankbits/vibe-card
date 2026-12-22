@@ -1283,7 +1283,7 @@ body.page-admin {
   text-decoration: none;
 }
 
-.admin-snowflake {
+.admin-pencil {
   width: 24px;
   height: 24px;
   color: var(--gold-deep);
@@ -1294,9 +1294,9 @@ body.page-admin {
   margin-bottom: 10px;
 }
 
-.login-emblem .admin-snowflake {
-  width: 32px;
-  height: 32px;
+.login-emblem .admin-pencil {
+  width: 30px;
+  height: 30px;
 }
 
 .storage-pill {
