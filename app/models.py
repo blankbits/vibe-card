@@ -66,6 +66,7 @@ class Card(BaseModel):
     video_key: Optional[str] = None
     video_external_url: Optional[str] = None
     comments_enabled: bool = True
+    allow_photo_download: bool = True
     cc_emails: List[str] = Field(default_factory=list)
     created_at: str = Field(default_factory=utc_now_iso)
     updated_at: str = Field(default_factory=utc_now_iso)
@@ -74,6 +75,11 @@ class Card(BaseModel):
         if self.photo_key:
             return f"/media/{self.photo_key}"
         return self.photo_url or DEFAULT_DEMO_PHOTO_URL
+
+    def photo_download_url(self) -> str:
+        if self.photo_key:
+            return f"/media/{self.photo_key}?download=1"
+        return self.resolved_photo_src()
 
     def resolved_video_src(self) -> Optional[str]:
         if self.video_key:

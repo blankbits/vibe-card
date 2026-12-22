@@ -189,6 +189,16 @@
           <span>Enable shared guestbook comments on this card</span>
         </label>
 
+        <label class="checkbox-row">
+          <input
+            type="checkbox"
+            name="allow_photo_download"
+            value="1"
+            {% if creating_new or active_card.allow_photo_download %}checked{% endif %}
+          />
+          <span>Allow recipients to save the full-resolution photo</span>
+        </label>
+
         <button type="submit" id="save-card-btn" class="primary-btn">
           {% if creating_new %}Create Holiday Card{% else %}Save Card Changes{% endif %}
         </button>

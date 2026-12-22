@@ -433,7 +433,11 @@ def create_app(
         return RedirectResponse(url=f"/c/{slug}{suffix}#guestbook", status_code=303)
 
     @application.get("/media/{blob_key:path}")
-    def serve_media(request: Request, blob_key: str):
+    def serve_media(
+        request: Request,
+        blob_key: str,
+        download: Optional[str] = Query(default=None),
+    ):
         meta = media_store.get_metadata(blob_key)
         if not meta:
             raise HTTPException(status_code=404, detail="Media not found")
@@ -443,6 +447,9 @@ def create_app(
             "Accept-Ranges": "bytes",
             "Cache-Control": "private, max-age=3600",
         }
+        if download == "1":
+            safe_name = re.sub(r"[^a-zA-Z0-9._-]", "_", Path(blob_key).name) or "holiday-photo.jpg"
+            headers["Content-Disposition"] = f'attachment; filename="{safe_name}"'
 
         if range_header:
             byte_range = parse_range_header(range_header, file_size, cfg.stream_chunk_bytes)
@@ -722,6 +729,7 @@ def create_app(
         sender_name: str = Form(default=""),
         theme: str = Form(default=DEFAULT_THEME),
         comments_enabled: Optional[str] = Form(default=None),
+        allow_photo_download: Optional[str] = Form(default=None),
         video_external_url: str = Form(default=""),
         remove_video: Optional[str] = Form(default=None),
         uploaded_photo_key: str = Form(default=""),
@@ -805,6 +813,7 @@ def create_app(
             video_key=video_key,
             video_external_url=ext_video,
             comments_enabled=comments_enabled == "1",
+            allow_photo_download=allow_photo_download == "1",
             cc_emails=existing.cc_emails if existing else [],
             created_at=existing.created_at if existing else Card(slug=target_slug, title="", message="").created_at,
         )

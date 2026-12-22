@@ -410,3 +410,49 @@ def test_immediate_photo_upload_existing_and_draft_cards(client: TestClient) -> 
     assert new_card.theme == "frost-blue"
     assert "theme-frost-blue" in client.get("/c/ski-trip-2026").text
 
+
+def test_photo_lightbox_and_save_photo_toggle(client: TestClient) -> None:
+    login_admin(client)
+    client.get("/")  # seed winter-2026
+
+    # Default card has lightbox, zoom controls, and Save Photo button enabled
+    card_html = client.get("/c/winter-2026").text
+    assert 'id="photo-lightbox"' in card_html
+    assert 'id="photo-zoom-btn"' in card_html
+    assert 'id="lightbox-zoom-in"' in card_html
+    assert 'id="lightbox-download-btn"' in card_html
+
+    # Upload a photo and verify ?download=1 sends Content-Disposition: attachment
+    fake_jpg = b"\xff\xd8\xff\xe0" + b"abcd" * 20
+    up = client.post(
+        "/admin/uploads/photo",
+        data={"card_slug": "winter-2026"},
+        files={"photo_file": ("family.jpg", fake_jpg, "image/jpeg")},
+    )
+    assert up.status_code == 200
+    photo_url = up.json()["photo_url"]
+    dl = client.get(f"{photo_url}?download=1")
+    assert dl.status_code == 200
+    assert "attachment" in dl.headers.get("content-disposition", "")
+    assert dl.content == fake_jpg
+
+    # Disabling allow_photo_download hides Save Photo while preserving lightbox zoom
+    client.post(
+        "/admin/cards",
+        data={
+            "existing_slug": "winter-2026",
+            "title": "Warmest Wishes",
+            "subtitle": "WINTER 2026",
+            "message": "Cozy wishes!",
+            "signature": "Love,",
+            "sender_name": "The Blankbits Family",
+            "theme": "frost-blue",
+            "comments_enabled": "1",
+        },
+        follow_redirects=False,
+    )
+    updated_html = client.get("/c/winter-2026").text
+    assert 'id="photo-lightbox"' in updated_html
+    assert 'id="lightbox-download-btn"' not in updated_html
+
+
