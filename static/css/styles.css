@@ -35,8 +35,11 @@
   --admin-border: #e3dac8;
   --admin-ink: #1f2421;
   --admin-muted: #626863;
-  --admin-primary: #6d6f6c;
-  --admin-primary-hover: #595b58;
+  --admin-primary: #e9e9ed;
+  --admin-primary-hover: #dcdce2;
+  --admin-btn-border: #c5c5cc;
+  --admin-btn-border-hover: #a9a9b3;
+  --admin-btn-text: #111111;
   --danger: #9e2a2b;
 }
 
@@ -1305,9 +1308,9 @@ body.page-admin {
 .admin-btn-gold,
 body.page-admin .primary-btn {
   appearance: none;
-  border: 1px solid var(--admin-primary);
+  border: 1px solid var(--admin-btn-border);
   background: var(--admin-primary);
-  color: #ffffff;
+  color: var(--admin-btn-text);
   border-radius: 8px;
   padding: 9px 16px;
   font-family: var(--font-sans);
@@ -1331,8 +1334,8 @@ body.page-admin .primary-btn {
 .admin-btn-gold:hover,
 body.page-admin .primary-btn:hover {
   background: var(--admin-primary-hover);
-  border-color: var(--admin-primary-hover);
-  color: #ffffff;
+  border-color: var(--admin-btn-border-hover);
+  color: var(--admin-btn-text);
   filter: none;
   transform: none;
   box-shadow: none;
@@ -1344,7 +1347,7 @@ body.page-admin .primary-btn:hover {
 .admin-btn-gold:focus-visible,
 body.page-admin .primary-btn:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 3px rgba(109, 111, 108, 0.28);
+  box-shadow: 0 0 0 3px rgba(17, 17, 17, 0.16);
 }
 
 body.page-admin .admin-form > button[type="submit"]:not(.full-width) {
@@ -1432,11 +1435,11 @@ body.page-admin .field-row select {
   appearance: none;
   -webkit-appearance: none;
   background-color: var(--admin-primary);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23111111' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 14px center;
-  border: 1px solid var(--admin-primary);
-  color: #ffffff;
+  border: 1px solid var(--admin-btn-border);
+  color: var(--admin-btn-text);
   padding: 9px 38px 9px 14px;
   border-radius: 8px;
   font-family: var(--font-sans);
@@ -1454,14 +1457,14 @@ body.page-admin .field-row select {
 .card-switcher-select:hover,
 body.page-admin .field-row select:hover {
   background-color: var(--admin-primary-hover);
-  border-color: var(--admin-primary-hover);
+  border-color: var(--admin-btn-border-hover);
 }
 
 .card-switcher-select:focus-visible,
 body.page-admin .field-row select:focus {
   outline: none;
-  border-color: var(--admin-primary-hover);
-  box-shadow: 0 0 0 3px rgba(109, 111, 108, 0.28);
+  border-color: var(--admin-btn-border-hover);
+  box-shadow: 0 0 0 3px rgba(17, 17, 17, 0.16);
 }
 
 .card-switcher-select option,
@@ -1808,9 +1811,9 @@ body.page-admin .field-row select option {
 .gmail-mini-btn,
 .danger-btn {
   appearance: none;
-  border: 1px solid var(--admin-primary);
+  border: 1px solid var(--admin-btn-border);
   background: var(--admin-primary);
-  color: #ffffff;
+  color: var(--admin-btn-text);
   padding: 6px 11px;
   border-radius: 8px;
   font-family: var(--font-sans);
@@ -1828,8 +1831,8 @@ body.page-admin .field-row select option {
 .mini-btn:hover,
 .gmail-mini-btn:hover {
   background: var(--admin-primary-hover);
-  border-color: var(--admin-primary-hover);
-  color: #ffffff;
+  border-color: var(--admin-btn-border-hover);
+  color: var(--admin-btn-text);
 }
 
 .danger-btn:hover {
@@ -1842,7 +1845,7 @@ body.page-admin .field-row select option {
 .gmail-mini-btn:focus-visible,
 .danger-btn:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 3px rgba(109, 111, 108, 0.28);
+  box-shadow: 0 0 0 3px rgba(17, 17, 17, 0.16);
 }
 
 .empty-cell {
