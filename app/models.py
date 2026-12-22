@@ -48,6 +48,33 @@ def safe_external_url(url: str | None) -> str | None:
     return None
 
 
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def parse_email_list(raw_text: str) -> List[str]:
+    if not raw_text:
+        return []
+    tokens = re.split(r"[\s,;]+", raw_text.strip())
+    result: List[str] = []
+    seen: set[str] = set()
+    for token in tokens:
+        cleaned = token.strip().strip("<>\"'")
+        if not cleaned or not EMAIL_RE.match(cleaned):
+            continue
+        key = cleaned.lower()
+        if key not in seen:
+            seen.add(key)
+            result.append(cleaned)
+    return result
+
+
+def canonical_email_key(raw_email: str) -> str:
+    emails = parse_email_list(raw_email)
+    if emails:
+        return ",".join(sorted(e.lower() for e in emails))
+    return raw_email.strip().lower()
+
+
 def strip_salutation_prefix(value: str) -> str:
     cleaned = re.sub(r"^(?:dear|to)\s+", "", value.strip(), flags=re.IGNORECASE)
     return cleaned.rstrip(",!:").strip()
@@ -107,6 +134,13 @@ class Recipient(BaseModel):
     open_count: int = 0
     video_watched_at: Optional[str] = None
     video_watch_count: int = 0
+
+    def email_list(self) -> List[str]:
+        return parse_email_list(self.email)
+
+    def formatted_emails(self) -> str:
+        parsed = self.email_list()
+        return ", ".join(parsed) if parsed else self.email.strip()
 
     def display_to(self) -> str:
         return (self.to_line or self.name).strip()

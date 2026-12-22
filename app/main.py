@@ -26,6 +26,7 @@ from app.models import (
     ReceiptPayload,
     Recipient,
     THEMES,
+    parse_email_list,
     safe_external_url,
     slugify,
     strip_salutation_prefix,
@@ -36,12 +37,11 @@ from app.seed import ensure_demo_card
 BASE_DIR = Path(__file__).resolve().parent.parent
 ALLOWED_PHOTO_TYPES = {"image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"}
 ALLOWED_VIDEO_TYPES = {"video/mp4", "video/webm", "video/quicktime"}
-RECIPIENT_LINE_RE = re.compile(r"^\s*(.+?)\s*(?:<\s*([^>\s]+@[^>\s]+)\s*>)?\s*$")
-EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+RECIPIENT_LINE_RE = re.compile(r"^\s*(.+?)\s*(?:<\s*([^>]+@[^>]+)\s*>)?\s*$")
 CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 
 TO_HEADER_ALIASES = {"to", "card to", "card_to", "salutation", "greeting", "to line", "to_line"}
-EMAIL_HEADER_ALIASES = {"email", "e-mail", "email address", "email_address"}
+EMAIL_HEADER_ALIASES = {"email", "emails", "e-mail", "email address", "email_address"}
 CC_HEADER_ALIASES = {"cc", "cc email", "cc emails", "cc_email", "cc_emails"}
 NAME_HEADER_ALIASES = {"name", "full name", "full_name", "recipient"}
 FIRST_NAME_ALIASES = {"first name", "first_name", "first"}
@@ -75,35 +75,52 @@ def extract_first_name(full_name: str) -> str:
     return cleaned.split()[0]
 
 
-def csv_safe(value: str) -> str:
-    if value and value[0] in CSV_FORMULA_PREFIXES:
-        return "'" + value
-    return value
+def tsv_safe(value: str) -> str:
+    cleaned = re.sub(r"[\t\r\n]+", " ", value or "").strip()
+    if cleaned and cleaned[0] in CSV_FORMULA_PREFIXES:
+        return "'" + cleaned
+    return cleaned
 
 
-def parse_cc_emails(raw_text: str) -> List[str]:
-    if not raw_text:
-        return []
-    tokens = re.split(r"[\s,;]+", raw_text.strip())
-    result: List[str] = []
-    seen: set[str] = set()
-    for token in tokens:
-        cleaned = token.strip().strip("<>\"'")
-        if not cleaned or not EMAIL_RE.match(cleaned):
-            continue
-        key = cleaned.lower()
-        if key not in seen:
-            seen.add(key)
-            result.append(cleaned)
-    return result
+csv_safe = tsv_safe
+parse_cc_emails = parse_email_list
+
+
+def _extract_dict_entries(reader: csv.DictReader) -> List[Tuple[str, str, str, List[str]]]:
+    entries: List[Tuple[str, str, str, List[str]]] = []
+    for row in reader:
+        norm = {
+            (k or "").strip().lower(): (v or "").strip()
+            for k, v in row.items()
+            if k is not None
+        }
+        to_val = next((norm[k] for k in TO_HEADER_ALIASES if norm.get(k)), "")
+        email_raw = next((norm[k] for k in EMAIL_HEADER_ALIASES if norm.get(k)), "")
+        parsed_emails = parse_email_list(email_raw)
+        email_val = ", ".join(parsed_emails) if parsed_emails else email_raw
+        cc_raw = next((norm[k] for k in CC_HEADER_ALIASES if norm.get(k)), "")
+        cc_vals = parse_email_list(cc_raw)
+        name_val = next((norm[k] for k in NAME_HEADER_ALIASES if norm.get(k)), "")
+        if not name_val:
+            first_v = next((norm[k] for k in FIRST_NAME_ALIASES if norm.get(k)), "")
+            last_v = next((norm[k] for k in LAST_NAME_ALIASES if norm.get(k)), "")
+            name_val = f"{first_v} {last_v}".strip()
+
+        if not name_val and to_val:
+            name_val = strip_salutation_prefix(to_val) or to_val
+        if not to_val and name_val:
+            to_val = name_val
+        if name_val or to_val:
+            entries.append((name_val or to_val, email_val, to_val or name_val, cc_vals))
+    return entries
 
 
 def parse_recipient_lines(raw_text: str) -> List[Tuple[str, str, str, List[str]]]:
-    """Parse user-provided CSV or plain lines into (name, email, to_line, cc_emails) tuples.
+    """Parse user-provided TSV (primary) or CSV/plain lines into (name, email, to_line, cc_emails).
 
-    Supports headered CSVs matching the master sheet schema (e.g.
-    ``To,Email,Family / Side,CC`` or ``To,Email,CC`` in any column order,
-    ignoring extra custom columns), legacy ``Name`` columns, and quick-paste lines.
+    Supports tab-separated sheets (e.g. ``To\\tEmail\\tCC\\tFamily / Side``) where
+    both ``Email`` and ``CC`` accept comma-separated multiple email addresses,
+    plus CSV fallback and quick-paste lines.
     """
     cleaned_text = raw_text.lstrip("\ufeff").strip()
     if not cleaned_text:
@@ -113,67 +130,72 @@ def parse_recipient_lines(raw_text: str) -> List[Tuple[str, str, str, List[str]]
     if not non_empty_lines:
         return []
 
-    # Detect headered CSV (comma-separated first row with recognized column names)
-    if "," in non_empty_lines[0] and "<" not in non_empty_lines[0]:
-        first_row = [c.strip().strip('"').lower() for c in next(csv.reader([non_empty_lines[0]]))]
+    first_line = non_empty_lines[0]
+
+    # Primary format: TSV (tab-delimited export or direct copy-paste from Google Sheets)
+    if "\t" in first_line:
+        first_row = [c.strip().strip('"').lower() for c in next(csv.reader([first_line], delimiter="\t"))]
+        has_email_value = any("@" in c for c in first_row)
+        if not has_email_value and any(col in KNOWN_HEADER_ALIASES for col in first_row):
+            reader = csv.DictReader(io.StringIO("\n".join(non_empty_lines)), delimiter="\t")
+            return _extract_dict_entries(reader)
+
+        # Headerless TSV: To<TAB>Email(s)[<TAB>CC(s)]
+        entries: List[Tuple[str, str, str, List[str]]] = []
+        for line in non_empty_lines:
+            cols = [c.strip() for c in next(csv.reader([line], delimiter="\t"))]
+            if not cols or not cols[0]:
+                continue
+            to_val = cols[0]
+            name_val = strip_salutation_prefix(to_val) or to_val
+            email_raw = cols[1] if len(cols) >= 2 else ""
+            parsed_emails = parse_email_list(email_raw)
+            email_val = ", ".join(parsed_emails) if parsed_emails else email_raw
+            cc_vals = parse_email_list(cols[2]) if len(cols) >= 3 else []
+            entries.append((name_val, email_val, to_val, cc_vals))
+        return entries
+
+    # Fallback: headered CSV
+    if "," in first_line and "<" not in first_line:
+        first_row = [c.strip().strip('"').lower() for c in next(csv.reader([first_line]))]
         has_email_value = any("@" in c for c in first_row)
         if not has_email_value and any(col in KNOWN_HEADER_ALIASES for col in first_row):
             reader = csv.DictReader(io.StringIO("\n".join(non_empty_lines)))
-            entries: List[Tuple[str, str, str, List[str]]] = []
-            for row in reader:
-                norm = {
-                    (k or "").strip().lower(): (v or "").strip()
-                    for k, v in row.items()
-                    if k is not None
-                }
-                to_val = next((norm[k] for k in TO_HEADER_ALIASES if norm.get(k)), "")
-                email_val = next((norm[k] for k in EMAIL_HEADER_ALIASES if norm.get(k)), "")
-                cc_raw = next((norm[k] for k in CC_HEADER_ALIASES if norm.get(k)), "")
-                cc_vals = parse_cc_emails(cc_raw)
-                name_val = next((norm[k] for k in NAME_HEADER_ALIASES if norm.get(k)), "")
-                if not name_val:
-                    first_v = next((norm[k] for k in FIRST_NAME_ALIASES if norm.get(k)), "")
-                    last_v = next((norm[k] for k in LAST_NAME_ALIASES if norm.get(k)), "")
-                    name_val = f"{first_v} {last_v}".strip()
+            return _extract_dict_entries(reader)
 
-                if not name_val and to_val:
-                    name_val = strip_salutation_prefix(to_val) or to_val
-                if not to_val and name_val:
-                    to_val = name_val
-                if name_val or to_val:
-                    entries.append((name_val or to_val, email_val, to_val or name_val, cc_vals))
-            return entries
-
-    # Headerless lines / quick paste
+    # Fallback: headerless CSV / quick paste lines
     entries = []
     for line in non_empty_lines:
         if "," in line and "<" not in line:
             cols = [c.strip().strip('"') for c in next(csv.reader([line]))]
             if len(cols) >= 3 and "@" in cols[1] and "@" in cols[2]:
-                # "To, email, cc"
                 to_val = cols[0]
                 name_val = strip_salutation_prefix(to_val) or to_val
-                entries.append((name_val, cols[1], to_val, parse_cc_emails(cols[2])))
+                parsed_emails = parse_email_list(cols[1])
+                entries.append(
+                    (name_val, ", ".join(parsed_emails) or cols[1], to_val, parse_email_list(cols[2]))
+                )
                 continue
             if len(cols) >= 3 and "@" in cols[2]:
-                # Legacy "Name, To, email"
                 col_name, col_to, col_email = cols[0], cols[1], cols[2]
                 to_val = col_to or col_name
                 name_val = col_name or strip_salutation_prefix(to_val) or to_val
-                entries.append((name_val, col_email, to_val, []))
+                parsed_emails = parse_email_list(col_email)
+                entries.append((name_val, ", ".join(parsed_emails) or col_email, to_val, []))
                 continue
             if len(cols) >= 2 and "@" in cols[1]:
-                # "To, email"
                 to_val = cols[0]
                 name_val = strip_salutation_prefix(to_val) or to_val
-                entries.append((name_val, cols[1], to_val, []))
+                parsed_emails = parse_email_list(cols[1])
+                entries.append((name_val, ", ".join(parsed_emails) or cols[1], to_val, []))
                 continue
 
         match = RECIPIENT_LINE_RE.match(line)
         if match:
-            raw_to, email = match.group(1).strip(), (match.group(2) or "").strip()
+            raw_to, email_raw = match.group(1).strip(), (match.group(2) or "").strip()
             name_val = strip_salutation_prefix(raw_to) or raw_to
-            entries.append((name_val, email, raw_to, []))
+            parsed_emails = parse_email_list(email_raw)
+            entries.append((name_val, ", ".join(parsed_emails) or email_raw, raw_to, []))
     return entries
 
 
@@ -190,7 +212,7 @@ def build_gmail_compose_url(card: Card, recipient: Recipient, personal_url: str)
     params = {
         "view": "cm",
         "fs": "1",
-        "to": recipient.email or "",
+        "to": recipient.formatted_emails(),
         "su": subject,
         "body": body,
     }
@@ -583,28 +605,28 @@ def create_app(
             },
         )
 
-    @application.get("/admin/cards/{slug}/recipients-sample.csv")
-    def admin_sample_recipients_csv(request: Request, slug: str):
+    @application.get("/admin/cards/{slug}/recipients-sample.tsv")
+    def admin_sample_recipients_tsv(request: Request, slug: str):
         if not auth.is_authenticated(request):
             return RedirectResponse(url="/admin/login", status_code=303)
         card = data_store.get_card(slug)
-        sample_cc = card.cc_csv_value() if card and card.cc_emails else "partner@example.com"
+        sample_cc = card.cc_csv_value() if card and card.cc_emails else "partner@example.com, co-sender@example.com"
         buf = io.StringIO()
-        writer = csv.writer(buf)
+        writer = csv.writer(buf, delimiter="\t", lineterminator="\n")
         writer.writerow(["To", "Email", "CC"])
-        writer.writerow(["Aunt Sarah & Uncle Tom", "sarah@example.com", sample_cc])
+        writer.writerow(["Aunt Sarah & Uncle Tom", "sarah@example.com, tom@example.com", sample_cc])
         writer.writerow(["Maya", "maya@example.com", sample_cc])
         return Response(
             content=buf.getvalue().encode("utf-8"),
-            media_type="text/csv; charset=utf-8",
+            media_type="text/tab-separated-values; charset=utf-8",
             headers={
-                "Content-Disposition": 'attachment; filename="recipients-template.csv"',
+                "Content-Disposition": 'attachment; filename="recipients-template.tsv"',
                 "Cache-Control": "no-store",
             },
         )
 
-    @application.get("/admin/cards/{slug}/recipients.csv")
-    def admin_export_recipients_csv(request: Request, slug: str):
+    @application.get("/admin/cards/{slug}/recipients.tsv")
+    def admin_export_recipients_tsv(request: Request, slug: str):
         if not auth.is_authenticated(request):
             return RedirectResponse(url="/admin/login", status_code=303)
         card = data_store.get_card(slug)
@@ -614,7 +636,7 @@ def create_app(
         base = _base_url(request)
         recipients = data_store.list_recipients(slug)
         buf = io.StringIO()
-        writer = csv.writer(buf)
+        writer = csv.writer(buf, delimiter="\t", lineterminator="\n")
         writer.writerow(
             [
                 "To",
@@ -632,27 +654,39 @@ def create_app(
             personal_url = f"{base}/c/{slug}?t={r.token}"
             writer.writerow(
                 [
-                    csv_safe(r.envelope_label()),
-                    csv_safe(r.email),
-                    csv_safe(r.effective_cc_csv(card.cc_emails)),
+                    tsv_safe(r.envelope_label()),
+                    tsv_safe(r.formatted_emails()),
+                    tsv_safe(r.effective_cc_csv(card.cc_emails)),
                     personal_url,
-                    csv_safe(card.title),
-                    csv_safe(card.sender_name),
+                    tsv_safe(card.title),
+                    tsv_safe(card.sender_name),
                     "Yes" if r.open_count > 0 else "No",
                     r.open_count,
                     "Yes" if r.video_watch_count > 0 else "No",
                 ]
             )
 
-        filename = f"{slug}-gmail-mail-merge.csv"
+        filename = f"{slug}-gmail-mail-merge.tsv"
         return Response(
             content=buf.getvalue().encode("utf-8"),
-            media_type="text/csv; charset=utf-8",
+            media_type="text/tab-separated-values; charset=utf-8",
             headers={
                 "Content-Disposition": f'attachment; filename="{filename}"',
                 "Cache-Control": "no-store",
             },
         )
+
+    @application.get("/admin/cards/{slug}/recipients-sample.csv")
+    def admin_sample_recipients_csv_redirect(request: Request, slug: str):
+        if not auth.is_authenticated(request):
+            return RedirectResponse(url="/admin/login", status_code=303)
+        return RedirectResponse(url=f"/admin/cards/{quote(slug)}/recipients-sample.tsv", status_code=303)
+
+    @application.get("/admin/cards/{slug}/recipients.csv")
+    def admin_export_recipients_csv_redirect(request: Request, slug: str):
+        if not auth.is_authenticated(request):
+            return RedirectResponse(url="/admin/login", status_code=303)
+        return RedirectResponse(url=f"/admin/cards/{quote(slug)}/recipients.tsv", status_code=303)
 
     @application.post("/admin/cards/{slug}/mail-merge-settings")
     def admin_save_mail_merge_settings(
@@ -838,6 +872,7 @@ def create_app(
         request: Request,
         slug: str,
         recipient_lines: str = Form(default=""),
+        tsv_file: Optional[UploadFile] = File(default=None),
         csv_file: Optional[UploadFile] = File(default=None),
     ):
         if not auth.is_authenticated(request):
@@ -847,21 +882,22 @@ def create_app(
             raise HTTPException(status_code=404, detail="Card not found")
 
         entries: List[Tuple[str, str, str, List[str]]] = []
-        if csv_file and csv_file.filename:
-            raw_bytes = await csv_file.read()
+        uploaded_sheet = tsv_file if (tsv_file and tsv_file.filename) else csv_file
+        if uploaded_sheet and uploaded_sheet.filename:
+            raw_bytes = await uploaded_sheet.read()
             if len(raw_bytes) > 2 * 1024 * 1024:
                 return RedirectResponse(
-                    url=f"/admin?card_slug={quote(slug)}&notice=CSV+file+exceeds+2+MB+limit",
+                    url=f"/admin?card_slug={quote(slug)}&notice=Sheet+file+exceeds+2+MB+limit",
                     status_code=303,
                 )
-            csv_text = raw_bytes.decode("utf-8-sig", errors="replace")
-            entries.extend(parse_recipient_lines(csv_text))
+            sheet_text = raw_bytes.decode("utf-8-sig", errors="replace")
+            entries.extend(parse_recipient_lines(sheet_text))
         if recipient_lines.strip():
             entries.extend(parse_recipient_lines(recipient_lines))
 
         added, updated = data_store.upsert_recipients(slug, entries)
 
-        # If the imported CSV defines a uniform CC list and the card doesn't have one yet, adopt it
+        # If the imported TSV defines a uniform CC list and the card doesn't have one yet, adopt it
         non_empty_ccs = [tuple(e[3]) for e in entries if e[3]]
         if non_empty_ccs and not card.cc_emails and len(set(non_empty_ccs)) == 1:
             card.cc_emails = list(non_empty_ccs[0])

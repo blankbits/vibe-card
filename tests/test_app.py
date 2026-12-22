@@ -84,10 +84,14 @@ def test_card_shows_message_directly_below_photo_without_flip(client: TestClient
     assert "Leave a Holiday Note" not in page.text
 
 
-def test_admin_auth_protects_dashboard_and_csv(client: TestClient) -> None:
+def test_admin_auth_protects_dashboard_and_tsv(client: TestClient) -> None:
     unauth = client.get("/admin", follow_redirects=False)
     assert unauth.status_code == 303
     assert unauth.headers["location"] == "/admin/login"
+
+    unauth_tsv = client.get("/admin/cards/winter-2026/recipients.tsv", follow_redirects=False)
+    assert unauth_tsv.status_code == 303
+    assert unauth_tsv.headers["location"] == "/admin/login"
 
     unauth_csv = client.get("/admin/cards/winter-2026/recipients.csv", follow_redirects=False)
     assert unauth_csv.status_code == 303
@@ -109,6 +113,7 @@ def test_admin_auth_protects_dashboard_and_csv(client: TestClient) -> None:
     assert ok.status_code == 200
     assert "Sender Studio" in ok.text
     assert "Gmail Mail Merge" in ok.text
+    assert "Download Gmail Merge TSV" in ok.text
 
 
 def test_card_creation_media_upload_and_range_streaming(client: TestClient) -> None:
@@ -206,7 +211,7 @@ def test_recipient_read_and_video_receipts_are_bot_safe(client: TestClient) -> N
     assert "https://mail.google.com/mail/?view=cm" in dashboard.text
 
 
-def test_csv_to_column_upload_and_configurable_cc_mail_merge(client: TestClient) -> None:
+def test_tsv_multi_email_and_cc_upload_and_mail_merge(client: TestClient) -> None:
     assert extract_first_name("Maya Lin") == "Maya"
     assert extract_first_name("Alex & Jordan") == "Alex & Jordan"
     assert parse_cc_emails("spouse@example.com; co@example.com, SPOUSE@example.com, invalid") == [
@@ -214,73 +219,103 @@ def test_csv_to_column_upload_and_configurable_cc_mail_merge(client: TestClient)
         "co@example.com",
     ]
 
+    # Parse Google Sheet TSV export (To\tEmail\tCC\tFamily / Side) with comma-separated multiple Email & CC values
     parsed_sheet = parse_recipient_lines(
-        "To,Email,Family / Side,CC\n"
-        "Aunt Sarah & Uncle Tom,sarah@example.com,Peter,rsenturia@gmail.com\n"
-        "\"Dear Maya,\",maya@example.com,Rachel,rsenturia@gmail.com\n"
+        "To\tEmail\tCC\tFamily / Side\n"
+        "Aunt Sarah & Uncle Tom\tsarah@example.com, tom@example.com\trsenturia@gmail.com, peter@example.com\tPeter\n"
+        "Dear Maya,\tmaya@example.com\trsenturia@gmail.com\tRachel\n"
     )
     assert parsed_sheet == [
-        ("Aunt Sarah & Uncle Tom", "sarah@example.com", "Aunt Sarah & Uncle Tom", ["rsenturia@gmail.com"]),
+        (
+            "Aunt Sarah & Uncle Tom",
+            "sarah@example.com, tom@example.com",
+            "Aunt Sarah & Uncle Tom",
+            ["rsenturia@gmail.com", "peter@example.com"],
+        ),
         ("Maya", "maya@example.com", "Dear Maya,", ["rsenturia@gmail.com"]),
     ]
 
-    parsed_to_only = parse_recipient_lines("To,Email\n\"Dear Uncle Ben,\",ben@example.com\n")
-    assert parsed_to_only == [("Uncle Ben", "ben@example.com", "Dear Uncle Ben,", [])]
+    # Headerless TSV with multiple emails and CCs
+    parsed_headerless_tsv = parse_recipient_lines(
+        "Dear Uncle Ben,\tben@example.com, aunt@example.com\tcc1@example.com, cc2@example.com\n"
+    )
+    assert parsed_headerless_tsv == [
+        ("Uncle Ben", "ben@example.com, aunt@example.com", "Dear Uncle Ben,", ["cc1@example.com", "cc2@example.com"])
+    ]
+
+    # Legacy CSV fallback still works
+    parsed_csv_fallback = parse_recipient_lines('To,Email\n"Dear Uncle Ben,",ben@example.com\n')
+    assert parsed_csv_fallback == [("Uncle Ben", "ben@example.com", "Dear Uncle Ben,", [])]
 
     login_admin(client)
     client.get("/")
 
-    # Sample CSV matches streamlined To,Email,CC format
-    sample_resp = client.get("/admin/cards/winter-2026/recipients-sample.csv")
+    # Sample TSV matches streamlined To\tEmail\tCC format with multi-email example
+    sample_resp = client.get("/admin/cards/winter-2026/recipients-sample.tsv")
     assert sample_resp.status_code == 200
-    assert sample_resp.text.splitlines()[0] == "To,Email,CC"
+    assert "text/tab-separated-values" in sample_resp.headers["content-type"]
+    sample_lines = sample_resp.text.splitlines()
+    assert sample_lines[0] == "To\tEmail\tCC"
+    assert "sarah@example.com, tom@example.com" in sample_lines[1]
 
-    # Upload exact Google Sheet CSV export (To,Email,Family / Side,CC) without changes
-    csv_bytes = (
-        "To,Email,Family / Side,CC\n"
-        "Aunt Sarah & Uncle Tom,sarah@example.com,Peter,rsenturia@gmail.com\n"
-        "\"Dear Maya,\",maya@example.com,Rachel,rsenturia@gmail.com\n"
-        "=EVIL,evil@example.com,Peter,rsenturia@gmail.com\n"
+    # Legacy .csv sample & export routes redirect cleanly to .tsv
+    sample_csv_redir = client.get("/admin/cards/winter-2026/recipients-sample.csv", follow_redirects=False)
+    assert sample_csv_redir.status_code == 303
+    assert sample_csv_redir.headers["location"] == "/admin/cards/winter-2026/recipients-sample.tsv"
+
+    export_csv_redir = client.get("/admin/cards/winter-2026/recipients.csv", follow_redirects=False)
+    assert export_csv_redir.status_code == 303
+    assert export_csv_redir.headers["location"] == "/admin/cards/winter-2026/recipients.tsv"
+
+    # Upload Google Sheet TSV export (To\tEmail\tCC\tFamily / Side) with comma-separated Email & CC lists
+    tsv_bytes = (
+        "To\tEmail\tCC\tFamily / Side\n"
+        "Aunt Sarah & Uncle Tom\tsarah@example.com, tom@example.com\trsenturia@gmail.com, co@example.com\tPeter\n"
+        "Dear Maya,\tmaya@example.com\trsenturia@gmail.com, co@example.com\tRachel\n"
+        "=EVIL\tevil@example.com\trsenturia@gmail.com, co@example.com\tPeter\n"
     ).encode("utf-8")
     upload_resp = client.post(
         "/admin/cards/winter-2026/recipients",
-        files={"csv_file": ("Holiday Card List.csv", csv_bytes, "text/csv")},
+        files={"tsv_file": ("Holiday Card List.tsv", tsv_bytes, "text/tab-separated-values")},
         follow_redirects=False,
     )
     assert upload_resp.status_code == 303
 
-    # Uniform CC from uploaded CSV auto-populates card default CC
+    # Uniform multi-value CC from uploaded TSV auto-populates card default CC
     card_after_upload = client.app.state.store.get_card("winter-2026")
     assert card_after_upload is not None
-    assert card_after_upload.cc_emails == ["rsenturia@gmail.com"]
+    assert card_after_upload.cc_emails == ["rsenturia@gmail.com", "co@example.com"]
 
     recipients = client.app.state.store.list_recipients("winter-2026")
-    sarah = next(r for r in recipients if r.email == "sarah@example.com")
+    sarah = next(r for r in recipients if "sarah@example.com" in r.email)
     maya = next(r for r in recipients if r.email == "maya@example.com")
+    assert sarah.email == "sarah@example.com, tom@example.com"
+    assert sarah.email_list() == ["sarah@example.com", "tom@example.com"]
     assert sarah.to_line == "Aunt Sarah & Uncle Tom"
-    assert sarah.cc_emails == ["rsenturia@gmail.com"]
+    assert sarah.cc_emails == ["rsenturia@gmail.com", "co@example.com"]
     assert sarah.card_salutation() == "Dear Aunt Sarah & Uncle Tom,"
     assert maya.card_salutation() == "Dear Maya,"
 
-    # Re-uploading an edited CSV upserts by email and preserves original token & receipts
+    # Re-uploading an edited TSV with emails in reverse order upserts without duplicates & preserves token/receipts
     client.post("/api/cards/winter-2026/receipt", json={"token": sarah.token, "event": "opened"})
-    reupload_csv = (
-        "To,Email,Family / Side,CC\n"
-        "Sarah & Tom,sarah@example.com,Peter,rsenturia@gmail.com\n"
+    reupload_tsv = (
+        "To\tEmail\tCC\tFamily / Side\n"
+        "Sarah & Tom\tTOM@example.com, sarah@example.com\trsenturia@gmail.com, co@example.com\tPeter\n"
     ).encode("utf-8")
     reupload_resp = client.post(
         "/admin/cards/winter-2026/recipients",
-        files={"csv_file": ("Holiday Card List.csv", reupload_csv, "text/csv")},
+        files={"tsv_file": ("Holiday Card List.tsv", reupload_tsv, "text/tab-separated-values")},
         follow_redirects=False,
     )
     assert reupload_resp.status_code == 303
-    sarah_matches = [r for r in client.app.state.store.list_recipients("winter-2026") if r.email == "sarah@example.com"]
+    sarah_matches = [r for r in client.app.state.store.list_recipients("winter-2026") if "sarah@example.com" in r.email]
     assert len(sarah_matches) == 1
     assert sarah_matches[0].token == sarah.token
     assert sarah_matches[0].open_count == 1
     assert sarah_matches[0].to_line == "Sarah & Tom"
+    assert sarah_matches[0].email == "TOM@example.com, sarah@example.com"
 
-    # Card page renders the CSV "To" greeting directly without doubling "Dear"
+    # Card page renders the TSV "To" greeting directly without doubling "Dear"
     sarah_page = client.get(f"/c/winter-2026?t={sarah.token}")
     assert "For Sarah &amp; Tom" in sarah_page.text
     assert "Dear Sarah &amp; Tom," in sarah_page.text
@@ -290,14 +325,17 @@ def test_csv_to_column_upload_and_configurable_cc_mail_merge(client: TestClient)
     assert "Dear Maya," in maya_page.text
     assert "Dear Dear Maya" not in maya_page.text
 
-    # Exported temporary mail-merge CSV uses streamlined To,Email,CC,Card Link schema
-    initial_csv = client.get("/admin/cards/winter-2026/recipients.csv")
-    assert initial_csv.status_code == 200
-    initial_rows = list(csv.DictReader(io.StringIO(initial_csv.text)))
+    # Exported temporary mail-merge TSV uses tab-delimited To\tEmail\tCC\tCard Link schema
+    initial_tsv = client.get("/admin/cards/winter-2026/recipients.tsv")
+    assert initial_tsv.status_code == 200
+    assert "text/tab-separated-values" in initial_tsv.headers["content-type"]
+    assert "winter-2026-gmail-mail-merge.tsv" in initial_tsv.headers["content-disposition"]
+    initial_rows = list(csv.DictReader(io.StringIO(initial_tsv.text), delimiter="\t"))
     assert list(initial_rows[0].keys())[:4] == ["To", "Email", "CC", "Card Link"]
-    sarah_row = next(r for r in initial_rows if r["Email"] == "sarah@example.com")
+    sarah_row = next(r for r in initial_rows if "sarah@example.com" in r["Email"])
     assert sarah_row["To"] == "Sarah & Tom"
-    assert sarah_row["CC"] == "rsenturia@gmail.com"
+    assert sarah_row["Email"] == "TOM@example.com, sarah@example.com"
+    assert sarah_row["CC"] == "rsenturia@gmail.com, co@example.com"
     assert "/c/winter-2026?t=" in sarah_row["Card Link"]
 
     evil_row = next(r for r in initial_rows if r["Email"] == "evil@example.com")
@@ -331,15 +369,16 @@ def test_csv_to_column_upload_and_configurable_cc_mail_merge(client: TestClient)
     assert saved_card is not None
     assert saved_card.cc_emails == ["partner@example.com", "family@example.com"]
 
-    csv_resp = client.get("/admin/cards/winter-2026/recipients.csv")
-    rows = list(csv.DictReader(io.StringIO(csv_resp.text)))
+    tsv_resp = client.get("/admin/cards/winter-2026/recipients.tsv")
+    rows = list(csv.DictReader(io.StringIO(tsv_resp.text), delimiter="\t"))
     assert len(rows) >= 3
     for row in rows:
         assert row["CC"] == "partner@example.com, family@example.com"
 
-    # Admin page wires CC into Gmail compose URLs, merge template, and Apps Script
+    # Admin page wires multi-value To & CC into Gmail compose URLs, merge template, and Apps Script
     import html
     admin_html = client.get("/admin?card_slug=winter-2026").text
+    assert "to=TOM%40example.com%2C+sarah%40example.com" in admin_html
     assert "cc=partner%40example.com%2C+family%40example.com" in admin_html
     assert "CC: partner@example.com, family@example.com" in admin_html
     assert 'const DEFAULT_CC = "partner@example.com, family@example.com";' in html.unescape(admin_html)

@@ -229,13 +229,13 @@
             <h3 class="mail-merge-title">Gmail Mail Merge</h3>
           </div>
           <p class="mail-merge-copy">
-            Export your recipient list with personalized tracked links (<code>To</code>, <code>Email</code>, <code>CC</code>, <code>Card Link</code>) ready for Google Sheets + Gmail Mail Merge, or click <strong>Gmail</strong> beside any person below to open a pre-filled draft.
+            Export your recipient list as a <strong>TSV</strong> with personalized tracked links (<code>To</code>, <code>Email</code>, <code>CC</code>, <code>Card Link</code>) ready for Google Sheets + Gmail Mail Merge, or click <strong>Gmail</strong> beside any person below to open a pre-filled draft. Both <code>Email</code> and <code>CC</code> accept comma-separated multiple addresses.
           </p>
 
           <!-- Configurable CC list attached to every email -->
           <form action="/admin/cards/{{ active_card.slug }}/mail-merge-settings" method="post" class="cc-form">
             <div class="field-row">
-              <label for="cc-emails-input">CC on Every Email (comma or newline separated)</label>
+              <label for="cc-emails-input">CC on Every Email (comma-separated multiple addresses)</label>
               <div class="cc-input-row">
                 <input
                   id="cc-emails-input"
@@ -258,11 +258,11 @@
 
           <div class="mail-merge-actions">
             <a
-              href="/admin/cards/{{ active_card.slug }}/recipients.csv"
-              id="export-gmail-csv-btn"
+              href="/admin/cards/{{ active_card.slug }}/recipients.tsv"
+              id="export-gmail-tsv-btn"
               class="admin-btn-gold"
             >
-              Download Gmail Merge CSV
+              Download Gmail Merge TSV
             </a>
             <button
               type="button"
@@ -285,9 +285,9 @@
           <details class="merge-details">
             <summary>How to mail-merge in Gmail (Workspace or free @gmail.com)</summary>
             <ol class="merge-steps">
-              <li><strong>Download the CSV</strong> above and import it into a new Google Sheet (<em>File &rarr; Import</em>).</li>
+              <li><strong>Download the TSV</strong> above and import it into a new Google Sheet (<em>File &rarr; Import</em>). Comma-separated multiple addresses in <code>Email</code> and <code>CC</code> stay cleanly separated from tab columns.</li>
               <li><strong>Google Workspace Gmail:</strong> Click <em>Compose</em> &rarr; enable the <em>Mail Merge</em> icon in the <em>To</em> field &rarr; <em>Add from a spreadsheet</em> &rarr; select your Sheet.{% if active_card.cc_emails %} Paste <code>{{ active_card.cc_csv_value() }}</code> in Gmail's <em>Cc</em> field (Gmail applies it to every merged email).{% endif %} Then paste the template below (<code>@To</code> and <code>@Card Link</code> fill automatically).</li>
-              <li><strong>Free personal @gmail.com:</strong> In your imported Google Sheet, open <em>Extensions &rarr; Apps Script</em>, paste the Apps Script below, and run <code>sendHolidayCards</code>. Your configured CC addresses are included automatically, and it creates Gmail drafts first by default (<code>DRY_RUN_CREATE_DRAFTS = true</code>).</li>
+              <li><strong>Free personal @gmail.com:</strong> In your imported Google Sheet, open <em>Extensions &rarr; Apps Script</em>, paste the Apps Script below, and run <code>sendHolidayCards</code>. Comma-separated multiple recipients in <code>Email</code> and <code>CC</code> are sent automatically, and it creates Gmail drafts first by default (<code>DRY_RUN_CREATE_DRAFTS = true</code>).</li>
             </ol>
             <pre id="gmail-merge-template-code" class="merge-code">{{ gmail_merge_template }}</pre>
             <pre id="apps-script-code" class="merge-code">{{ apps_script_snippet }}</pre>
@@ -297,22 +297,22 @@
         <form action="/admin/cards/{{ active_card.slug }}/recipients" method="post" enctype="multipart/form-data" class="admin-form compact-form">
           <div class="field-row">
             <div class="label-with-action">
-              <label for="csv-file">Upload Recipient CSV (expects <code>To</code> &amp; <code>Email</code>, optional <code>CC</code>; extra columns ignored)</label>
-              <a href="/admin/cards/{{ active_card.slug }}/recipients-sample.csv" class="sample-csv-link">Sample CSV</a>
+              <label for="tsv-file">Upload Recipient TSV (expects <code>To</code> &amp; <code>Email</code>, optional <code>CC</code> &mdash; comma-separated multiple emails supported; extra columns ignored)</label>
+              <a href="/admin/cards/{{ active_card.slug }}/recipients-sample.tsv" class="sample-csv-link">Sample TSV</a>
             </div>
-            <input id="csv-file" name="csv_file" type="file" accept=".csv,text/csv" />
+            <input id="tsv-file" name="tsv_file" type="file" accept=".tsv,.txt,.csv,text/tab-separated-values,text/csv" />
           </div>
 
           <div class="field-row">
-            <label for="recipient-lines">Or Paste CSV / Recipient Lines</label>
+            <label for="recipient-lines">Or Paste TSV (direct from Google Sheets) / Recipient Lines</label>
             <textarea
               id="recipient-lines"
               name="recipient_lines"
               rows="3"
-              placeholder="To,Email,CC&#10;Aunt Sarah &amp; Uncle Tom,sarah@example.com,rsenturia@gmail.com&#10;Maya,maya@example.com,rsenturia@gmail.com"
+              placeholder="To&#9;Email&#9;CC&#10;Aunt Sarah &amp; Uncle Tom&#9;sarah@example.com, tom@example.com&#9;rsenturia@gmail.com&#10;Maya&#9;maya@example.com&#9;rsenturia@gmail.com, peter@example.com"
             ></textarea>
           </div>
-          <button type="submit" id="add-recipients-btn" class="admin-btn-dark">Import CSV &amp; Generate Personal Links</button>
+          <button type="submit" id="add-recipients-btn" class="admin-btn-dark">Import TSV &amp; Generate Personal Links</button>
         </form>
 
         <div class="table-wrap">
@@ -331,7 +331,7 @@
                 <tr>
                   <td>
                     <div class="rec-name">{{ r.envelope_label() }}</div>
-                    {% if r.email %}<div class="rec-email">{{ r.email }}</div>{% endif %}
+                    {% if r.email %}<div class="rec-email">{{ r.formatted_emails() }}</div>{% endif %}
                     {% if row_cc %}<div class="rec-to">CC: {{ row_cc }}</div>{% endif %}
                   </td>
                   <td>
@@ -356,7 +356,7 @@
                 </tr>
               {% else %}
                 <tr>
-                  <td colspan="3" class="empty-cell">Upload or paste a recipient CSV above to generate tracked links and Gmail mail merge rows.</td>
+                  <td colspan="3" class="empty-cell">Upload or paste a recipient TSV above to generate tracked links and Gmail mail merge rows.</td>
                 </tr>
               {% endfor %}
             </tbody>
@@ -395,7 +395,7 @@
       <section class="admin-panel">
         <p class="admin-eyebrow">Next Step</p>
         <h2 class="panel-title">Save your card first</h2>
-        <p class="admin-subtext">Once you create the card on the left, you can upload your recipient CSV (with a <code>To</code> column), configure CC addresses, export for Gmail Mail Merge, and watch read receipts roll in here.</p>
+        <p class="admin-subtext">Once you create the card on the left, you can upload your recipient TSV (with <code>To</code>, <code>Email</code>, and optional <code>CC</code> columns &mdash; comma-separated multiple addresses supported), configure CC addresses, export for Gmail Mail Merge, and watch read receipts roll in here.</p>
       </section>
       {% endif %}
     </div>

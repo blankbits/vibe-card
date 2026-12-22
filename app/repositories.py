@@ -7,7 +7,14 @@ from pathlib import Path
 from typing import Iterable, List, Optional, Protocol, Tuple, Union
 
 from app.config import Settings
-from app.models import Card, Comment, Recipient, utc_now_iso
+from app.models import (
+    Card,
+    Comment,
+    Recipient,
+    canonical_email_key,
+    parse_email_list,
+    utc_now_iso,
+)
 
 RecipientEntry = Union[
     Tuple[str, str],
@@ -28,8 +35,10 @@ def _unpack_entry(entry: RecipientEntry) -> Tuple[str, str, str, List[str]]:
         cc_emails = []
     clean_name = name.strip()
     clean_to = to_line.strip() or clean_name
-    clean_ccs = [c.strip() for c in cc_emails if c and c.strip()]
-    return clean_name, email.strip(), clean_to, clean_ccs
+    parsed_emails = parse_email_list(email)
+    clean_email = ", ".join(parsed_emails) if parsed_emails else email.strip()
+    clean_ccs = parse_email_list(", ".join(cc_emails)) if cc_emails else []
+    return clean_name, clean_email, clean_to, clean_ccs
 
 
 class DataStore(Protocol):
@@ -148,9 +157,9 @@ class LocalJsonStore:
                 rec = Recipient(
                     id=secrets.token_hex(8),
                     card_slug=card_slug,
-                    name=(clean_name or clean_to)[:80],
-                    email=clean_email[:120],
-                    to_line=clean_to[:120],
+                    name=(clean_name or clean_to)[:160],
+                    email=clean_email[:500],
+                    to_line=clean_to[:200],
                     cc_emails=clean_ccs,
                     token=secrets.token_urlsafe(12),
                 )
@@ -169,7 +178,7 @@ class LocalJsonStore:
             bucket = data["recipients"].setdefault(card_slug, {})
             by_email: dict[str, str] = {}
             for rec_id, raw in bucket.items():
-                email_key = (raw.get("email") or "").strip().lower()
+                email_key = canonical_email_key(raw.get("email") or "")
                 if email_key:
                     by_email[email_key] = rec_id
 
@@ -177,13 +186,13 @@ class LocalJsonStore:
                 clean_name, clean_email, clean_to, clean_ccs = _unpack_entry(entry)
                 if not clean_name and not clean_to:
                     continue
-                email_key = clean_email.lower()
+                email_key = canonical_email_key(clean_email)
                 existing_id = by_email.get(email_key) if email_key else None
                 if existing_id and existing_id in bucket:
                     raw = bucket[existing_id]
-                    raw["name"] = (clean_name or clean_to)[:80]
-                    raw["to_line"] = clean_to[:120]
-                    raw["email"] = clean_email[:120]
+                    raw["name"] = (clean_name or clean_to)[:160]
+                    raw["to_line"] = clean_to[:200]
+                    raw["email"] = clean_email[:500]
                     raw["cc_emails"] = clean_ccs
                     bucket[existing_id] = raw
                     updated += 1
@@ -191,9 +200,9 @@ class LocalJsonStore:
                     rec = Recipient(
                         id=secrets.token_hex(8),
                         card_slug=card_slug,
-                        name=(clean_name or clean_to)[:80],
-                        email=clean_email[:120],
-                        to_line=clean_to[:120],
+                        name=(clean_name or clean_to)[:160],
+                        email=clean_email[:500],
+                        to_line=clean_to[:200],
                         cc_emails=clean_ccs,
                         token=secrets.token_urlsafe(12),
                     )
@@ -352,9 +361,9 @@ class FirestoreStore:
             rec = Recipient(
                 id=secrets.token_hex(8),
                 card_slug=card_slug,
-                name=(clean_name or clean_to)[:80],
-                email=clean_email[:120],
-                to_line=clean_to[:120],
+                name=(clean_name or clean_to)[:160],
+                email=clean_email[:500],
+                to_line=clean_to[:200],
                 cc_emails=clean_ccs,
                 token=secrets.token_urlsafe(12),
             )
@@ -376,7 +385,7 @@ class FirestoreStore:
         by_email: dict[str, str] = {}
         for doc in col.stream():
             raw = doc.to_dict() or {}
-            email_key = (raw.get("email") or "").strip().lower()
+            email_key = canonical_email_key(raw.get("email") or "")
             if email_key:
                 by_email[email_key] = doc.id
 
@@ -389,15 +398,15 @@ class FirestoreStore:
             clean_name, clean_email, clean_to, clean_ccs = _unpack_entry(entry)
             if not clean_name and not clean_to:
                 continue
-            email_key = clean_email.lower()
+            email_key = canonical_email_key(clean_email)
             existing_id = by_email.get(email_key) if email_key else None
             if existing_id:
                 batch.update(
                     col.document(existing_id),
                     {
-                        "name": (clean_name or clean_to)[:80],
-                        "to_line": clean_to[:120],
-                        "email": clean_email[:120],
+                        "name": (clean_name or clean_to)[:160],
+                        "to_line": clean_to[:200],
+                        "email": clean_email[:500],
                         "cc_emails": clean_ccs,
                     },
                 )
@@ -406,9 +415,9 @@ class FirestoreStore:
                 rec = Recipient(
                     id=secrets.token_hex(8),
                     card_slug=card_slug,
-                    name=(clean_name or clean_to)[:80],
-                    email=clean_email[:120],
-                    to_line=clean_to[:120],
+                    name=(clean_name or clean_to)[:160],
+                    email=clean_email[:500],
+                    to_line=clean_to[:200],
                     cc_emails=clean_ccs,
                     token=secrets.token_urlsafe(12),
                 )
