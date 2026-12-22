@@ -35,8 +35,8 @@
   --admin-border: #e3dac8;
   --admin-ink: #1f2421;
   --admin-muted: #626863;
-  --admin-primary: #4a4b49;
-  --admin-primary-hover: #363836;
+  --admin-primary: #6d6f6c;
+  --admin-primary-hover: #595b58;
   --danger: #9e2a2b;
 }
 
@@ -1344,7 +1344,7 @@ body.page-admin .primary-btn:hover {
 .admin-btn-gold:focus-visible,
 body.page-admin .primary-btn:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 3px rgba(74, 75, 73, 0.28);
+  box-shadow: 0 0 0 3px rgba(109, 111, 108, 0.28);
 }
 
 body.page-admin .admin-form > button[type="submit"]:not(.full-width) {
@@ -1461,7 +1461,7 @@ body.page-admin .field-row select:hover {
 body.page-admin .field-row select:focus {
   outline: none;
   border-color: var(--admin-primary-hover);
-  box-shadow: 0 0 0 3px rgba(74, 75, 73, 0.28);
+  box-shadow: 0 0 0 3px rgba(109, 111, 108, 0.28);
 }
 
 .card-switcher-select option,
@@ -1842,7 +1842,7 @@ body.page-admin .field-row select option {
 .gmail-mini-btn:focus-visible,
 .danger-btn:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 3px rgba(74, 75, 73, 0.28);
+  box-shadow: 0 0 0 3px rgba(109, 111, 108, 0.28);
 }
 
 .empty-cell {

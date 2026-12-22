@@ -63,6 +63,8 @@ def test_home_seeds_demo_card_and_has_snowflake_no_vibe_card_branding(client: Te
     assert "wax-snowflake" in card_page.text
     assert "snow-canvas" in card_page.text
     assert "toggle-snow-btn" in card_page.text
+    assert "You've Received a Card" in card_page.text
+    assert "You've Received a Holiday Card" not in card_page.text
     assert "For [To]" not in card_page.text
     assert "Dear [To]," not in card_page.text
     assert "vibe card" not in card_page.text.lower()
