@@ -22,9 +22,9 @@
     resize();
     window.addEventListener("resize", resize);
 
-    // Pre-render 3 delicate 6-fold crystal shapes in winter white & soft champagne gold
+    // Pre-render 3 distinct, clearly legible 6-fold crystal shapes in winter white & soft champagne gold
     const createFlakeSprite = (variant, strokeColor) => {
-      const logicalSize = 48;
+      const logicalSize = 64;
       const off = document.createElement("canvas");
       off.width = logicalSize * dpr;
       off.height = logicalSize * dpr;
@@ -35,14 +35,14 @@
       octx.fillStyle = strokeColor;
       octx.lineCap = "round";
       octx.lineJoin = "round";
-      octx.shadowColor = "rgba(20, 42, 64, 0.16)";
-      octx.shadowBlur = 1.5;
+      octx.shadowColor = "rgba(18, 38, 58, 0.22)";
+      octx.shadowBlur = 2;
 
-      const r = 18;
+      const r = 25;
       for (let i = 0; i < 6; i++) {
         octx.save();
         octx.rotate((i * Math.PI) / 3);
-        octx.lineWidth = variant === 2 ? 1.5 : 1.75;
+        octx.lineWidth = variant === 2 ? 2.6 : 3.0;
 
         // Main crystal arm
         octx.beginPath();
@@ -51,59 +51,60 @@
         octx.stroke();
 
         if (variant === 0) {
-          // Classic dendrite with two V-branches
-          octx.lineWidth = 1.35;
+          // Classic dendrite with two pronounced V-branches
+          octx.lineWidth = 2.4;
           octx.beginPath();
-          octx.moveTo(-4.8, -r * 0.72);
-          octx.lineTo(0, -r * 0.5);
-          octx.lineTo(4.8, -r * 0.72);
-          octx.moveTo(-3.2, -r * 0.42);
-          octx.lineTo(0, -r * 0.25);
-          octx.lineTo(3.2, -r * 0.42);
+          octx.moveTo(-7.8, -r * 0.78);
+          octx.lineTo(0, -r * 0.52);
+          octx.lineTo(7.8, -r * 0.78);
+          octx.moveTo(-5.2, -r * 0.44);
+          octx.lineTo(0, -r * 0.24);
+          octx.lineTo(5.2, -r * 0.44);
           octx.stroke();
         } else if (variant === 1) {
-          // Star crystal with hexagonal inner ring and outer chevrons
-          octx.lineWidth = 1.3;
+          // Hexagonal star crystal with outer chevrons and inner ring
+          octx.lineWidth = 2.4;
           octx.beginPath();
-          octx.moveTo(-4.2, -r * 0.78);
-          octx.lineTo(0, -r * 0.58);
-          octx.lineTo(4.2, -r * 0.78);
+          octx.moveTo(-7.2, -r * 0.8);
+          octx.lineTo(0, -r * 0.56);
+          octx.lineTo(7.2, -r * 0.8);
           octx.stroke();
+          octx.lineWidth = 2.1;
           octx.beginPath();
-          octx.moveTo(0, -r * 0.34);
-          octx.lineTo(r * 0.34 * Math.sin(Math.PI / 3), -r * 0.34 * Math.cos(Math.PI / 3));
+          octx.moveTo(0, -r * 0.36);
+          octx.lineTo(r * 0.36 * Math.sin(Math.PI / 3), -r * 0.36 * Math.cos(Math.PI / 3));
           octx.stroke();
         } else {
-          // Minimalist star flake with delicate tip chevrons
-          octx.lineWidth = 1.25;
+          // Crisp minimalist 6-point star with single bold V-chevrons
+          octx.lineWidth = 2.3;
           octx.beginPath();
-          octx.moveTo(-3.6, -r * 0.74);
-          octx.lineTo(0, -r * 0.54);
-          octx.lineTo(3.6, -r * 0.74);
+          octx.moveTo(-6.6, -r * 0.76);
+          octx.lineTo(0, -r * 0.5);
+          octx.lineTo(6.6, -r * 0.76);
           octx.stroke();
         }
         octx.restore();
       }
 
       octx.beginPath();
-      octx.arc(0, 0, 1.8, 0, Math.PI * 2);
+      octx.arc(0, 0, 2.8, 0, Math.PI * 2);
       octx.fill();
       return off;
     };
 
-    const whiteSprites = [0, 1, 2].map((v) => createFlakeSprite(v, "rgba(255, 253, 250, 0.96)"));
-    const goldSprites = [0, 1, 2].map((v) => createFlakeSprite(v, "rgba(245, 229, 186, 0.92)"));
+    const whiteSprites = [0, 1, 2].map((v) => createFlakeSprite(v, "rgba(255, 253, 250, 0.98)"));
+    const goldSprites = [0, 1, 2].map((v) => createFlakeSprite(v, "rgba(247, 232, 190, 0.95)"));
 
-    const flakeCount = viewW < 640 ? 34 : 52;
+    const flakeCount = viewW < 640 ? 32 : 48;
     const spawnFlake = (randomY) => {
-      const depth = 0.35 + Math.random() * 0.65; // 0.35 (far) -> 1.0 (near)
-      const warm = Math.random() < 0.16;
+      const depth = 0.3 + Math.random() * 0.7; // 0.3 (far) -> 1.0 (near)
+      const warm = Math.random() < 0.18;
       const spriteSet = warm ? goldSprites : whiteSprites;
       return {
         x: Math.random() * (viewW + 80) - 40,
-        y: randomY ? Math.random() * viewH : -20 - Math.random() * 40,
+        y: randomY ? Math.random() * viewH : -28 - Math.random() * 44,
         depth,
-        size: (7 + depth * 11) * (0.85 + Math.random() * 0.3), // ~7px to ~20px
+        size: (12 + depth * 18) * (0.9 + Math.random() * 0.2), // ~14px to ~32px clearly legible crystals
         vy: 14 + depth * 24 + Math.random() * 6, // gentle terminal velocity (px/s)
         flutterAmp: 12 + (1 - depth) * 14 + Math.random() * 14, // aerodynamic lateral sway (px/s)
         flutterFreq: 0.55 + Math.random() * 0.85,
@@ -112,7 +113,7 @@
         spin: (Math.random() - 0.5) * (0.45 + (1 - depth) * 0.5), // rad/s
         tiltPhase: Math.random() * Math.PI * 2,
         tiltSpeed: 0.4 + Math.random() * 0.85,
-        alpha: 0.24 + depth * 0.54,
+        alpha: 0.36 + depth * 0.56,
         sprite: spriteSet[Math.floor(Math.random() * spriteSet.length)],
       };
     };

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
 import mimetypes
 import re
@@ -293,8 +294,24 @@ def create_app(
     media_store = media or build_media_store(cfg)
     auth = AdminAuth(cfg)
 
+    static_dir = BASE_DIR / "static"
+    asset_hashes: dict[str, str] = {}
+
+    def asset_url(rel_path: str) -> str:
+        clean = rel_path.lstrip("/")
+        digest = asset_hashes.get(clean)
+        if digest is None:
+            target = static_dir / clean
+            try:
+                digest = hashlib.sha256(target.read_bytes()).hexdigest()[:10]
+            except OSError:
+                digest = "1"
+            asset_hashes[clean] = digest
+        return f"/static/{clean}?v={digest}"
+
     templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
     templates.env.filters["fmt_ts"] = format_timestamp
+    templates.env.globals["asset_url"] = asset_url
 
     application = FastAPI(title="Holiday Greeting", docs_url=None, redoc_url=None)
     application.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
