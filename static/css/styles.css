@@ -1768,6 +1768,54 @@ body.page-admin .field-row select option {
   border-bottom: 1px solid var(--admin-border);
 }
 
+.table-sort-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: color 0.15s ease;
+}
+
+.table-sort-btn:hover,
+.receipt-table th[aria-sort="ascending"] .table-sort-btn,
+.receipt-table th[aria-sort="descending"] .table-sort-btn {
+  color: var(--admin-text);
+}
+
+.table-sort-btn:focus-visible {
+  outline: 2px solid var(--admin-btn-border-hover);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+.sort-indicator::before {
+  content: "\21C5";
+  font-size: 0.78rem;
+  opacity: 0.45;
+  display: inline-block;
+}
+
+.receipt-table th[aria-sort="ascending"] .sort-indicator::before {
+  content: "\25B2";
+  font-size: 0.62rem;
+  opacity: 0.9;
+}
+
+.receipt-table th[aria-sort="descending"] .sort-indicator::before {
+  content: "\25BC";
+  font-size: 0.62rem;
+  opacity: 0.9;
+}
+
 .receipt-table td {
   padding: 12px 8px;
   border-bottom: 1px solid #f0ebe2;

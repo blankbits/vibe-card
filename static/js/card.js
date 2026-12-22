@@ -897,6 +897,78 @@
     });
     syncEmailTemplate();
   }
+
+  // Sortable Read Receipts table in Sender Studio
+  const receiptTable = document.getElementById("receipt-tracking-table");
+  if (receiptTable) {
+    const tbody = receiptTable.querySelector("tbody");
+    const sortButtons = Array.from(receiptTable.querySelectorAll("thead .table-sort-btn[data-sort-key]"));
+    let activeKey = null;
+    let activeDir = "asc";
+
+    const compareRows = (a, b, key, dir) => {
+      const mul = dir === "asc" ? 1 : -1;
+      const nameA = a.dataset.sortRecipient || "";
+      const nameB = b.dataset.sortRecipient || "";
+      const emailA = a.dataset.sortEmail || "";
+      const emailB = b.dataset.sortEmail || "";
+      const nameTie = nameA.localeCompare(nameB, undefined, { sensitivity: "base" }) ||
+        emailA.localeCompare(emailB, undefined, { sensitivity: "base" });
+
+      if (key === "recipient") {
+        return nameTie * mul;
+      }
+
+      if (key === "opened" || key === "video") {
+        const countAttr = key === "opened" ? "sortOpenedCount" : "sortVideoCount";
+        const atAttr = key === "opened" ? "sortOpenedAt" : "sortVideoAt";
+        const countA = parseInt(a.dataset[countAttr] || "0", 10) || 0;
+        const countB = parseInt(b.dataset[countAttr] || "0", 10) || 0;
+        const hasA = countA > 0 ? 1 : 0;
+        const hasB = countB > 0 ? 1 : 0;
+        if (hasA !== hasB) return (hasA - hasB) * mul;
+
+        const atA = a.dataset[atAttr] || "";
+        const atB = b.dataset[atAttr] || "";
+        if (atA !== atB) return atA.localeCompare(atB) * mul;
+
+        if (countA !== countB) return (countA - countB) * mul;
+        return nameTie;
+      }
+      return nameTie * mul;
+    };
+
+    sortButtons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (!tbody) return;
+        const rows = Array.from(tbody.querySelectorAll("tr[data-sort-recipient]"));
+        if (rows.length < 2) return;
+
+        const key = btn.dataset.sortKey;
+        const defaultDir = btn.dataset.defaultDir || "asc";
+        if (activeKey === key) {
+          activeDir = activeDir === "asc" ? "desc" : "asc";
+        } else {
+          activeKey = key;
+          activeDir = defaultDir;
+        }
+
+        rows.sort((a, b) => compareRows(a, b, activeKey, activeDir));
+        rows.forEach((row) => tbody.appendChild(row));
+
+        sortButtons.forEach((otherBtn) => {
+          const th = otherBtn.closest("th");
+          if (!th) return;
+          if (otherBtn === btn) {
+            th.setAttribute("aria-sort", activeDir === "asc" ? "ascending" : "descending");
+          } else {
+            th.setAttribute("aria-sort", "none");
+          }
+        });
+      });
+    });
+  }
 })();
+
 
 

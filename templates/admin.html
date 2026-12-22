@@ -388,21 +388,43 @@
         <table class="receipt-table" id="receipt-tracking-table">
           <thead>
             <tr>
-              <th>Recipient</th>
-              <th>Card Opened</th>
-              <th>Video Watched</th>
-              <th>Actions</th>
+              <th scope="col" aria-sort="none">
+                <button type="button" class="table-sort-btn" data-sort-key="recipient" data-default-dir="asc">
+                  <span>Recipient</span>
+                  <span class="sort-indicator" aria-hidden="true"></span>
+                </button>
+              </th>
+              <th scope="col" aria-sort="none">
+                <button type="button" class="table-sort-btn" data-sort-key="opened" data-default-dir="desc">
+                  <span>Card Opened</span>
+                  <span class="sort-indicator" aria-hidden="true"></span>
+                </button>
+              </th>
+              <th scope="col" aria-sort="none">
+                <button type="button" class="table-sort-btn" data-sort-key="video" data-default-dir="desc">
+                  <span>Video Watched</span>
+                  <span class="sort-indicator" aria-hidden="true"></span>
+                </button>
+              </th>
+              <th scope="col">Actions</th>
             </tr>
           </thead>
           <tbody>
             {% for row in recipient_rows %}
               {% set r = row.recipient %}
               {% set row_cc = r.cc_csv() %}
-              <tr>
+              <tr
+                data-sort-recipient="{{ r.envelope_label() | lower }}"
+                data-sort-email="{{ r.formatted_emails() | lower }}"
+                data-sort-opened-count="{{ r.open_count }}"
+                data-sort-opened-at="{{ r.last_opened_at or '' }}"
+                data-sort-video-count="{{ r.video_watch_count }}"
+                data-sort-video-at="{{ r.video_watched_at or '' }}"
+              >
                 <td>
                   <div class="rec-name">{{ r.envelope_label() }}</div>
                   {% if r.email %}<div class="rec-email">{{ r.formatted_emails() }}</div>{% endif %}
-                  {% if row_cc %}<div class="rec-to">CC: {{ row_cc }}</div>{% endif %}
+                  {% if row_cc %}<div class="rec-email">CC: {{ row_cc }}</div>{% endif %}
                 </td>
                 <td>
                   {% if r.open_count > 0 %}
@@ -423,9 +445,8 @@
                 <td class="rec-actions">
                   <a href="{{ row.gmail_url }}" target="_blank" rel="noopener" class="mini-btn gmail-mini-btn" title="Compose personalized email in Gmail">Gmail &nearr;</a>
                   <button type="button" class="mini-btn copy-link-btn" data-copy-url="{{ row.personal_url }}">Copy Link</button>
-                  <a href="/c/{{ active_card.slug }}?t={{ r.token }}" target="_blank" rel="noopener" class="mini-btn">Open</a>
                   <form action="/admin/cards/{{ active_card.slug }}/recipients/{{ r.id }}/delete" method="post" class="inline-form">
-                    <button type="submit" class="mini-btn danger-btn" aria-label="Remove {{ r.name }}">&times;</button>
+                    <button type="submit" class="mini-btn danger-btn" aria-label="Remove {{ r.name }}">Remove</button>
                   </form>
                 </td>
               </tr>

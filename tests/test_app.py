@@ -122,6 +122,13 @@ def test_home_seeds_demo_card_and_has_snowflake_no_vibe_card_branding(client: Te
     assert 'id="recipients-table"' not in admin_page.text
     assert 'id="read-receipts-panel"' in admin_page.text
     assert 'id="receipt-tracking-table"' in admin_page.text
+    assert 'data-sort-key="recipient"' in admin_page.text
+    assert 'data-sort-key="opened"' in admin_page.text
+    assert 'data-sort-key="video"' in admin_page.text
+    assert 'class="mini-btn">Open</a>' not in admin_page.text
+    assert '>Remove</button>' in admin_page.text
+    assert '>&times;</button>' not in admin_page.text
+    assert 'class="rec-to"' not in admin_page.text
     assert "storage-pill" not in admin_page.text
     assert "Local Dev Storage" not in admin_page.text
     assert admin_page.text.index('id="comments-panel"') < admin_page.text.index('id="read-receipts-panel"')
