@@ -21,7 +21,7 @@
       </span>
     </div>
     <div class="admin-nav-actions">
-      {% if active_card %}
+      {% if active_card and not creating_new %}
         <a href="/c/{{ active_card.slug }}?preview=1" target="_blank" rel="noopener" class="admin-btn-outline">Preview Card &nearr;</a>
       {% endif %}
       <a href="/admin?new=1" class="admin-btn-outline">+ New Card</a>
@@ -33,21 +33,35 @@
 </header>
 
 <main class="admin-shell">
+  {% if error_notice %}
+    <div class="admin-notice admin-notice-error" role="alert">{{ error_notice }}</div>
+  {% endif %}
   {% if notice %}
     <div class="admin-notice" role="status">{{ notice }}</div>
   {% endif %}
 
   {% if cards %}
-  <nav class="card-switcher" aria-label="Your holiday cards">
-    {% for c in cards %}
-      <a
-        href="/admin?card_slug={{ c.slug }}"
-        class="switcher-pill {% if active_card and active_card.slug == c.slug and not creating_new %}active{% endif %}"
-      >
-        {{ c.subtitle }} <span>{{ c.title }}</span>
-      </a>
-    {% endfor %}
-  </nav>
+  <form method="get" action="/admin" class="card-switcher" aria-label="Select card to edit">
+    <label for="card-switcher-select" class="sr-only">Select card to edit</label>
+    <select
+      id="card-switcher-select"
+      name="card_slug"
+      class="card-switcher-select"
+      onchange="if (this.value) this.form.submit();"
+    >
+      {% if creating_new %}
+        <option value="" selected>New Card (unsaved)</option>
+      {% endif %}
+      {% for c in cards %}
+        <option
+          value="{{ c.slug }}"
+          {% if active_card and active_card.slug == c.slug and not creating_new %}selected{% endif %}
+        >
+          {{ c.subtitle }}
+        </option>
+      {% endfor %}
+    </select>
+  </form>
   {% endif %}
 
   {% if active_card and not creating_new %}
@@ -71,18 +85,11 @@
   </section>
   {% endif %}
 
-  <div class="admin-grid">
-    <!-- Left Column: Card Designer & Media Upload -->
+  <div class="admin-stack">
+    <!-- Section 1: Card Content -->
     <section class="admin-panel">
       <div class="panel-header">
-        <div>
-          {% if creating_new %}
-            <p class="admin-eyebrow">Create New Card</p>
-            <h1 class="panel-title">New Holiday Card</h1>
-          {% else %}
-            <h1 class="panel-title">Card Content</h1>
-          {% endif %}
-        </div>
+        <h1 class="panel-title">{% if creating_new %}New Holiday Card{% else %}Card Content{% endif %}</h1>
         {% if active_card and not creating_new %}
           <code class="slug-badge">/c/{{ active_card.slug }}</code>
         {% endif %}
@@ -94,14 +101,33 @@
         {% else %}
           <div class="field-row">
             <label for="card-slug">URL Slug</label>
-            <input id="card-slug" name="slug" type="text" placeholder="Auto-generated from Card Name (optional)" />
+            <input
+              id="card-slug"
+              name="slug"
+              type="text"
+              maxlength="48"
+              pattern="[A-Za-z0-9]+([ \-][A-Za-z0-9]+)*"
+              title="Use only letters, numbers, spaces, or single hyphens (1-48 characters, no punctuation or symbols)."
+              placeholder="Auto-generated from Card Name (optional)"
+            />
           </div>
         {% endif %}
 
         <div class="two-col">
           <div class="field-row">
             <label for="card-subtitle">Card Name</label>
-            <input id="card-subtitle" name="subtitle" type="text" value="{{ 'WINTER 2026' if creating_new else active_card.subtitle }}" placeholder="e.g. Winter 2026" />
+            <input
+              id="card-subtitle"
+              name="subtitle"
+              type="text"
+              required
+              maxlength="48"
+              pattern="[A-Za-z0-9]+([ \-][A-Za-z0-9]+)*"
+              title="Use only letters, numbers, spaces, or single hyphens (1-48 characters, no punctuation or symbols) so it works cleanly in the card URL."
+              value="{{ 'WINTER 2026' if creating_new else active_card.subtitle }}"
+              placeholder="e.g. Winter 2026"
+            />
+            <small class="field-hint">Used for the card URL (<code>/c/...</code>) &mdash; letters, numbers, spaces, and single hyphens only.</small>
           </div>
           <div class="field-row">
             <label for="card-title">Card Headline</label>
@@ -214,168 +240,201 @@
       </form>
     </section>
 
-    <!-- Right Column: Recipients, Gmail Mail Merge, Read Receipts & Guestbook Moderation -->
-    <div class="admin-right-col">
-      {% if active_card and not creating_new %}
-      <section class="admin-panel">
-        <div class="panel-header">
-          <div>
-            <p class="admin-eyebrow">Personalized Links &amp; Read Receipts</p>
-            <h2 class="panel-title">Recipients &amp; Gmail Send</h2>
-          </div>
+    {% if active_card and not creating_new %}
+    <!-- Section 2: Recipients & Gmail Send -->
+    <section class="admin-panel" id="recipients-panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Recipients &amp; Gmail Send</h2>
+        <button
+          type="button"
+          class="admin-btn-outline copy-link-btn"
+          data-copy-url="{{ base_url }}/c/{{ active_card.slug }}"
+        >
+          Copy Generic Link
+        </button>
+      </div>
+
+      <!-- Gmail Mail Merge Toolkit -->
+      <div class="mail-merge-box" id="gmail-mail-merge">
+        <div class="mail-merge-header">
+          <h3 class="mail-merge-title">Gmail Mail Merge</h3>
+        </div>
+        <p class="mail-merge-copy">
+          Export your recipient list as a <strong>TSV</strong> with personalized tracked links (<code>To</code>, <code>Email</code>, <code>CC</code>, <code>Card Link</code>) ready for Google Sheets + Gmail Mail Merge, or click <strong>Gmail</strong> beside any person below to open a pre-filled draft. Provide any <code>CC</code> addresses in your TSV upload (both <code>Email</code> and <code>CC</code> accept comma-separated multiple addresses).
+        </p>
+
+        <div class="mail-merge-actions">
+          <a
+            href="/admin/cards/{{ active_card.slug }}/recipients.tsv"
+            id="export-gmail-tsv-btn"
+            class="admin-btn-gold"
+          >
+            Download Gmail Merge TSV
+          </a>
           <button
             type="button"
-            class="admin-btn-outline copy-link-btn"
-            data-copy-url="{{ base_url }}/c/{{ active_card.slug }}"
+            id="copy-apps-script-btn"
+            class="admin-btn-outline copy-target-btn"
+            data-copy-target="apps-script-code"
           >
-            Copy Generic Link
+            Copy Gmail Apps Script
           </button>
         </div>
 
-        <!-- Gmail Mail Merge Toolkit -->
-        <div class="mail-merge-box" id="gmail-mail-merge">
-          <div class="mail-merge-header">
-            <h3 class="mail-merge-title">Gmail Mail Merge</h3>
-          </div>
-          <p class="mail-merge-copy">
-            Export your recipient list as a <strong>TSV</strong> with personalized tracked links (<code>To</code>, <code>Email</code>, <code>CC</code>, <code>Card Link</code>) ready for Google Sheets + Gmail Mail Merge, or click <strong>Gmail</strong> beside any person below to open a pre-filled draft. Provide any <code>CC</code> addresses in your TSV upload (both <code>Email</code> and <code>CC</code> accept comma-separated multiple addresses).
-          </p>
+        <details class="merge-details">
+          <summary>How to send via personal Gmail (@gmail.com)</summary>
+          <ol class="merge-steps">
+            <li><strong>Download the TSV</strong> above and import it into a new Google Sheet (<em>File &rarr; Import &rarr; Upload</em>, separator type <strong>Tab</strong>). Comma-separated multiple addresses in <code>Email</code> and <code>CC</code> stay cleanly inside their columns.</li>
+            <li><strong>Add the Apps Script:</strong> In that Google Sheet, open <em>Extensions &rarr; Apps Script</em>, replace the starter code with the script below (edit <code>EMAIL_SUBJECT</code> or <code>buildBody</code> at the top if you want to customize the email wording), and click <strong>Save</strong>.</li>
+            <li><strong>Preview sample drafts:</strong> Click <strong>Run</strong> (<code>sendHolidayCards</code>) and authorize Sheets &amp; Gmail access. With <code>DRY_RUN_CREATE_DRAFTS = true</code>, it creates 3 sample drafts in your Gmail <em>Drafts</em> folder (and marks those rows <code>Drafted</code>) without sending anything.</li>
+            <li><strong>Send to everyone:</strong> Check the sample drafts in Gmail (and delete them if you like), then set <code>DRY_RUN_CREATE_DRAFTS = false</code>, click <strong>Save</strong>, and click <strong>Run</strong> again. Every row (including rows marked <code>Drafted</code>) is sent from your personal Gmail with its <code>To</code>, <code>Email</code>, <code>CC</code>, and unique <code>Card Link</code>, and stamped <code>Sent ...</code> in <code>Email Sent</code> so re-running never double-sends.</li>
+          </ol>
+          <pre id="apps-script-code" class="merge-code">{{ apps_script_snippet }}</pre>
+        </details>
+      </div>
 
-          <div class="mail-merge-actions">
-            <a
-              href="/admin/cards/{{ active_card.slug }}/recipients.tsv"
-              id="export-gmail-tsv-btn"
-              class="admin-btn-gold"
-            >
-              Download Gmail Merge TSV
-            </a>
-            <button
-              type="button"
-              id="copy-apps-script-btn"
-              class="admin-btn-outline copy-target-btn"
-              data-copy-target="apps-script-code"
-            >
-              Copy Gmail Apps Script
-            </button>
+      <form action="/admin/cards/{{ active_card.slug }}/recipients" method="post" enctype="multipart/form-data" class="admin-form compact-form">
+        <div class="field-row">
+          <div class="label-with-action">
+            <label for="tsv-file">Upload Recipient TSV (expects <code>To</code> &amp; <code>Email</code>, optional <code>CC</code> &mdash; comma-separated multiple emails supported; extra columns ignored)</label>
+            <a href="/admin/cards/{{ active_card.slug }}/recipients-sample.tsv" class="sample-csv-link">Sample TSV</a>
           </div>
-
-          <details class="merge-details">
-            <summary>How to send via personal Gmail (@gmail.com)</summary>
-            <ol class="merge-steps">
-              <li><strong>Download the TSV</strong> above and import it into a new Google Sheet (<em>File &rarr; Import &rarr; Upload</em>, separator type <strong>Tab</strong>). Comma-separated multiple addresses in <code>Email</code> and <code>CC</code> stay cleanly inside their columns.</li>
-              <li><strong>Add the Apps Script:</strong> In that Google Sheet, open <em>Extensions &rarr; Apps Script</em>, replace the starter code with the script below (edit <code>EMAIL_SUBJECT</code> or <code>buildBody</code> at the top if you want to customize the email wording), and click <strong>Save</strong>.</li>
-              <li><strong>Preview sample drafts:</strong> Click <strong>Run</strong> (<code>sendHolidayCards</code>) and authorize Sheets &amp; Gmail access. With <code>DRY_RUN_CREATE_DRAFTS = true</code>, it creates 3 sample drafts in your Gmail <em>Drafts</em> folder (and marks those rows <code>Drafted</code>) without sending anything.</li>
-              <li><strong>Send to everyone:</strong> Check the sample drafts in Gmail (and delete them if you like), then set <code>DRY_RUN_CREATE_DRAFTS = false</code>, click <strong>Save</strong>, and click <strong>Run</strong> again. Every row (including rows marked <code>Drafted</code>) is sent from your personal Gmail with its <code>To</code>, <code>Email</code>, <code>CC</code>, and unique <code>Card Link</code>, and stamped <code>Sent ...</code> in <code>Email Sent</code> so re-running never double-sends.</li>
-            </ol>
-            <pre id="apps-script-code" class="merge-code">{{ apps_script_snippet }}</pre>
-          </details>
+          <input id="tsv-file" name="tsv_file" type="file" accept=".tsv,.txt,.csv,text/tab-separated-values,text/csv" />
         </div>
 
-        <form action="/admin/cards/{{ active_card.slug }}/recipients" method="post" enctype="multipart/form-data" class="admin-form compact-form">
-          <div class="field-row">
-            <div class="label-with-action">
-              <label for="tsv-file">Upload Recipient TSV (expects <code>To</code> &amp; <code>Email</code>, optional <code>CC</code> &mdash; comma-separated multiple emails supported; extra columns ignored)</label>
-              <a href="/admin/cards/{{ active_card.slug }}/recipients-sample.tsv" class="sample-csv-link">Sample TSV</a>
-            </div>
-            <input id="tsv-file" name="tsv_file" type="file" accept=".tsv,.txt,.csv,text/tab-separated-values,text/csv" />
-          </div>
+        <div class="field-row">
+          <label for="recipient-lines">Or Paste TSV (direct from Google Sheets) / Recipient Lines</label>
+          <textarea
+            id="recipient-lines"
+            name="recipient_lines"
+            rows="3"
+            placeholder="To&#9;Email&#9;CC&#10;Aunt Sarah &amp; Uncle Tom&#9;sarah@example.com, tom@example.com&#9;rsenturia@gmail.com&#10;Maya&#9;maya@example.com&#9;rsenturia@gmail.com, peter@example.com"
+          ></textarea>
+        </div>
+        <button type="submit" id="add-recipients-btn" class="admin-btn-dark">Import TSV &amp; Generate Personal Links</button>
+      </form>
 
-          <div class="field-row">
-            <label for="recipient-lines">Or Paste TSV (direct from Google Sheets) / Recipient Lines</label>
-            <textarea
-              id="recipient-lines"
-              name="recipient_lines"
-              rows="3"
-              placeholder="To&#9;Email&#9;CC&#10;Aunt Sarah &amp; Uncle Tom&#9;sarah@example.com, tom@example.com&#9;rsenturia@gmail.com&#10;Maya&#9;maya@example.com&#9;rsenturia@gmail.com, peter@example.com"
-            ></textarea>
-          </div>
-          <button type="submit" id="add-recipients-btn" class="admin-btn-dark">Import TSV &amp; Generate Personal Links</button>
-        </form>
-
-        <div class="table-wrap">
-          <table class="receipt-table">
-            <thead>
+      <div class="table-wrap">
+        <table class="receipt-table" id="recipients-table">
+          <thead>
+            <tr>
+              <th>To &amp; Email</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in recipient_rows %}
+              {% set r = row.recipient %}
+              {% set row_cc = r.cc_csv() %}
               <tr>
-                <th>To &amp; Email</th>
-                <th>Receipt Status</th>
-                <th>Actions</th>
+                <td>
+                  <div class="rec-name">{{ r.envelope_label() }}</div>
+                  {% if r.email %}<div class="rec-email">{{ r.formatted_emails() }}</div>{% endif %}
+                  {% if row_cc %}<div class="rec-to">CC: {{ row_cc }}</div>{% endif %}
+                </td>
+                <td class="rec-actions">
+                  <a href="{{ row.gmail_url }}" target="_blank" rel="noopener" class="mini-btn gmail-mini-btn" title="Compose personalized email in Gmail">Gmail &nearr;</a>
+                  <button type="button" class="mini-btn copy-link-btn" data-copy-url="{{ row.personal_url }}">Copy Link</button>
+                  <a href="/c/{{ active_card.slug }}?t={{ r.token }}" target="_blank" rel="noopener" class="mini-btn">Open</a>
+                  <form action="/admin/cards/{{ active_card.slug }}/recipients/{{ r.id }}/delete" method="post" class="inline-form">
+                    <button type="submit" class="mini-btn danger-btn" aria-label="Remove {{ r.name }}">&times;</button>
+                  </form>
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {% for row in recipient_rows %}
-                {% set r = row.recipient %}
-                {% set row_cc = r.cc_csv() %}
-                <tr>
-                  <td>
-                    <div class="rec-name">{{ r.envelope_label() }}</div>
-                    {% if r.email %}<div class="rec-email">{{ r.formatted_emails() }}</div>{% endif %}
-                    {% if row_cc %}<div class="rec-to">CC: {{ row_cc }}</div>{% endif %}
-                  </td>
-                  <td>
-                    {% if r.open_count > 0 %}
-                      <span class="status-badge status-opened">Opened ({{ r.open_count }}x)</span>
-                      <div class="rec-time">{{ r.last_opened_at | fmt_ts }}</div>
-                    {% else %}
-                      <span class="status-badge status-unopened">Not opened yet</span>
-                    {% endif %}
-                    {% if r.video_watch_count > 0 %}
-                      <span class="status-badge status-video">Watched Video ({{ r.video_watch_count }}x)</span>
-                    {% endif %}
-                  </td>
-                  <td class="rec-actions">
-                    <a href="{{ row.gmail_url }}" target="_blank" rel="noopener" class="mini-btn gmail-mini-btn" title="Compose personalized email in Gmail">Gmail &nearr;</a>
-                    <button type="button" class="mini-btn copy-link-btn" data-copy-url="{{ row.personal_url }}">Copy Link</button>
-                    <a href="/c/{{ active_card.slug }}?t={{ r.token }}" target="_blank" rel="noopener" class="mini-btn">Open</a>
-                    <form action="/admin/cards/{{ active_card.slug }}/recipients/{{ r.id }}/delete" method="post" class="inline-form">
-                      <button type="submit" class="mini-btn danger-btn" aria-label="Remove {{ r.name }}">&times;</button>
-                    </form>
-                  </td>
-                </tr>
-              {% else %}
-                <tr>
-                  <td colspan="3" class="empty-cell">Upload or paste a recipient TSV above to generate tracked links and Gmail mail merge rows.</td>
-                </tr>
-              {% endfor %}
-            </tbody>
-          </table>
-        </div>
-      </section>
+            {% else %}
+              <tr>
+                <td colspan="2" class="empty-cell">Upload or paste a recipient TSV above to generate tracked links and Gmail mail merge rows.</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
 
-      <section class="admin-panel">
-        <div class="panel-header">
-          <div>
-            <p class="admin-eyebrow">Guestbook Moderation</p>
-            <h2 class="panel-title">Comments ({{ comments|length }})</h2>
-          </div>
-        </div>
+    <!-- Section 3: Comments -->
+    <section class="admin-panel" id="comments-panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Comments ({{ comments|length }})</h2>
+      </div>
 
-        <div class="admin-comments">
-          {% for comment in comments %}
-            <article class="admin-comment-row">
-              <div>
-                <div class="comment-meta">
-                  <strong>{{ comment.author_name }}</strong>
-                  <span class="rec-time">{{ comment.created_at | fmt_ts }}</span>
-                </div>
-                <p class="admin-comment-body">{{ comment.body }}</p>
+      <div class="admin-comments">
+        {% for comment in comments %}
+          <article class="admin-comment-row">
+            <div>
+              <div class="comment-meta">
+                <strong>{{ comment.author_name }}</strong>
+                <span class="rec-time">{{ comment.created_at | fmt_ts }}</span>
               </div>
-              <form action="/admin/cards/{{ active_card.slug }}/comments/{{ comment.id }}/delete" method="post" class="inline-form">
-                <button type="submit" class="mini-btn danger-btn">Delete</button>
-              </form>
-            </article>
-          {% else %}
-            <p class="empty-state">No guestbook notes on this card yet.</p>
-          {% endfor %}
-        </div>
-      </section>
-      {% else %}
-      <section class="admin-panel">
-        <p class="admin-eyebrow">Next Step</p>
+              <p class="admin-comment-body">{{ comment.body }}</p>
+            </div>
+            <form action="/admin/cards/{{ active_card.slug }}/comments/{{ comment.id }}/delete" method="post" class="inline-form">
+              <button type="submit" class="mini-btn danger-btn">Delete</button>
+            </form>
+          </article>
+        {% else %}
+          <p class="empty-state">No guestbook notes on this card yet.</p>
+        {% endfor %}
+      </div>
+    </section>
+
+    <!-- Section 4: Read Receipts -->
+    <section class="admin-panel" id="read-receipts-panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Read Receipts</h2>
+        <span class="slug-badge">{{ stats.opened_count }} / {{ stats.total_recipients }} opened</span>
+      </div>
+
+      <div class="table-wrap">
+        <table class="receipt-table" id="receipt-tracking-table">
+          <thead>
+            <tr>
+              <th>Recipient</th>
+              <th>Card Opened</th>
+              <th>Video Watched</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in recipient_rows %}
+              {% set r = row.recipient %}
+              <tr>
+                <td>
+                  <div class="rec-name">{{ r.envelope_label() }}</div>
+                  {% if r.email %}<div class="rec-email">{{ r.formatted_emails() }}</div>{% endif %}
+                </td>
+                <td>
+                  {% if r.open_count > 0 %}
+                    <span class="status-badge status-opened">Opened ({{ r.open_count }}x)</span>
+                    <div class="rec-time">{{ r.last_opened_at | fmt_ts }}</div>
+                  {% else %}
+                    <span class="status-badge status-unopened">Not opened yet</span>
+                  {% endif %}
+                </td>
+                <td>
+                  {% if r.video_watch_count > 0 %}
+                    <span class="status-badge status-video">Watched Video ({{ r.video_watch_count }}x)</span>
+                    <div class="rec-time">{{ r.video_watched_at | fmt_ts }}</div>
+                  {% else %}
+                    <span class="rec-time">&mdash;</span>
+                  {% endif %}
+                </td>
+              </tr>
+            {% else %}
+              <tr>
+                <td colspan="3" class="empty-cell">No recipients yet. Import a recipient TSV above to start tracking read receipts.</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+    {% else %}
+    <section class="admin-panel">
+      <div class="panel-header">
         <h2 class="panel-title">Save your card first</h2>
-        <p class="admin-subtext">Once you create the card on the left, you can upload your recipient TSV (with <code>To</code>, <code>Email</code>, and optional <code>CC</code> columns &mdash; comma-separated multiple addresses supported), export for Gmail Mail Merge, and watch read receipts roll in here.</p>
-      </section>
-      {% endif %}
-    </div>
+      </div>
+      <p class="admin-subtext">Once you create the card above, you can upload your recipient TSV (with <code>To</code>, <code>Email</code>, and optional <code>CC</code> columns &mdash; comma-separated multiple addresses supported), export for Gmail Mail Merge, and watch read receipts roll in here.</p>
+    </section>
+    {% endif %}
   </div>
 </main>
 {% endblock %}

@@ -87,8 +87,16 @@ def test_home_seeds_demo_card_and_has_snowflake_no_vibe_card_branding(client: Te
     assert "Personal Note" in admin_page.text
     assert 'id="card-intro-text"' in admin_page.text
     assert "Card Content &amp; Media" not in admin_page.text
+    assert "Personalized Links &amp; Read Receipts" not in admin_page.text
     assert '<h1 class="panel-title">Card Content</h1>' in admin_page.text
-    assert "WINTER 2026 <span>Warmest Wishes</span>" in admin_page.text
+    assert 'id="card-switcher-select"' in admin_page.text
+    assert "WINTER 2026" in admin_page.text
+    assert 'class="admin-stack"' in admin_page.text
+    assert 'class="admin-grid"' not in admin_page.text
+    assert 'id="recipients-table"' in admin_page.text
+    assert 'id="read-receipts-panel"' in admin_page.text
+    assert 'id="receipt-tracking-table"' in admin_page.text
+    assert admin_page.text.index('id="comments-panel"') < admin_page.text.index('id="read-receipts-panel"')
     assert "vibe card" not in admin_page.text.lower()
 
     # Editing landing page intro text in Sender Studio updates the home page
@@ -114,9 +122,46 @@ def test_home_seeds_demo_card_and_has_snowflake_no_vibe_card_branding(client: Te
     assert 'class="page-card theme-winter-sky"' in updated_home.text
 
 
-def test_renaming_card_name_updates_url_and_preserves_data(client: TestClient) -> None:
+def test_renaming_card_name_updates_url_and_validates_url_format(client: TestClient) -> None:
+    from app.models import is_valid_card_name
+
+    assert is_valid_card_name("Winter 2026") is True
+    assert is_valid_card_name("new-year-2027") is True
+    assert is_valid_card_name("Holidays 2026!") is False
+    assert is_valid_card_name("2026/2027") is False
+    assert is_valid_card_name("Holiday & New Year") is False
+    assert is_valid_card_name("-leading-hyphen") is False
+    assert is_valid_card_name("double--hyphen") is False
+    assert is_valid_card_name("   ") is False
+
     login_admin(client)
     client.get("/")  # seed winter-2026
+
+    # Invalid Card Name is rejected without mutating or renaming the card
+    bad_resp = client.post(
+        "/admin/cards",
+        data={
+            "existing_slug": "winter-2026",
+            "subtitle": "Holidays 2026! / Party",
+            "title": "Happy Holidays",
+            "intro_text": "Open our card!",
+            "message": "Warm wishes!",
+            "signature": "With love,",
+            "sender_name": "The Brandt & Senturia Family",
+            "theme": "frost-blue",
+            "comments_enabled": "1",
+            "allow_photo_download": "1",
+        },
+        follow_redirects=False,
+    )
+    assert bad_resp.status_code == 303
+    assert "error=" in bad_resp.headers["location"]
+    unchanged = client.app.state.store.get_card("winter-2026")
+    assert unchanged is not None
+    assert unchanged.subtitle == "WINTER 2026"
+
+    err_page = client.get(bad_resp.headers["location"])
+    assert "admin-notice-error" in err_page.text
 
     # Add a recipient with a read receipt and a guestbook comment before renaming
     client.post(

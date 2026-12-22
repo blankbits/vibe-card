@@ -34,6 +34,14 @@ def utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+CARD_NAME_RE = re.compile(r"^[A-Za-z0-9]+(?:[ -][A-Za-z0-9]+)*$")
+
+
+def is_valid_card_name(value: str) -> bool:
+    cleaned = value.strip()
+    return 1 <= len(cleaned) <= 48 and bool(CARD_NAME_RE.match(cleaned))
+
+
 def slugify(value: str) -> str:
     cleaned = re.sub(r"[^a-z0-9]+", "-", value.strip().lower()).strip("-")
     return cleaned[:48] or "holiday-card"

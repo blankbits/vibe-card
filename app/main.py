@@ -27,6 +27,7 @@ from app.models import (
     ReceiptPayload,
     Recipient,
     THEMES,
+    is_valid_card_name,
     parse_email_list,
     safe_external_url,
     slugify,
@@ -554,6 +555,7 @@ def create_app(
         card_slug: Optional[str] = Query(default=None),
         new: Optional[str] = Query(default=None),
         notice: Optional[str] = Query(default=None),
+        error: Optional[str] = Query(default=None),
     ):
         if not auth.is_authenticated(request):
             return RedirectResponse(url="/admin/login", status_code=303)
@@ -606,6 +608,7 @@ def create_app(
                 "base_url": base,
                 "apps_script_snippet": build_apps_script_snippet(active_card) if active_card else "",
                 "notice": notice,
+                "error_notice": error,
                 "storage_backend": cfg.storage_backend,
                 "gcs_bucket": cfg.gcs_bucket,
                 "gcp_project": cfg.gcp_project,
@@ -768,8 +771,25 @@ def create_app(
         if not auth.is_authenticated(request):
             return RedirectResponse(url="/admin/login", status_code=303)
 
-        clean_subtitle = subtitle.strip()[:60] or "WINTER 2026"
+        clean_subtitle = subtitle.strip()
         existing = data_store.get_card(existing_slug.strip()) if existing_slug.strip() else None
+        if not is_valid_card_name(clean_subtitle):
+            err_msg = quote(
+                "Card Name must use only letters, numbers, spaces, or single hyphens (1-48 characters, no punctuation or symbols) so it works cleanly in the card URL."
+            )
+            back_url = (
+                f"/admin?card_slug={quote(existing.slug)}&error={err_msg}"
+                if existing
+                else f"/admin?new=1&error={err_msg}"
+            )
+            return RedirectResponse(url=back_url, status_code=303)
+
+        if not existing and slug.strip() and not is_valid_card_name(slug.strip()):
+            err_msg = quote(
+                "URL Slug must use only letters, numbers, spaces, or single hyphens (1-48 characters, no punctuation or symbols)."
+            )
+            return RedirectResponse(url=f"/admin?new=1&error={err_msg}", status_code=303)
+
         rename_from_slug: Optional[str] = None
         slug_collision_notice: Optional[str] = None
 
