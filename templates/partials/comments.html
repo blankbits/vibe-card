@@ -52,7 +52,7 @@
         <article class="comment-item">
           <div class="comment-meta">
             <strong class="comment-author">{{ comment.author_name }}</strong>
-            <time class="comment-time">{{ comment.created_at | fmt_ts }}</time>
+            <time class="comment-time" datetime="{{ comment.created_at }}" data-utc-ts="{{ comment.created_at }}">{{ comment.created_at | fmt_ts }}</time>
           </div>
           <p class="comment-body">{{ comment.body }}</p>
         </article>

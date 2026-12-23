@@ -412,7 +412,15 @@ def test_recipient_read_and_video_receipts_are_bot_safe(client: TestClient) -> N
     dashboard = client.get("/admin?card_slug=winter-2026")
     assert "Opened (1x)" in dashboard.text
     assert "Watched Video (1x)" in dashboard.text
+    assert 'class="rec-time" datetime="' in dashboard.text
+    assert 'data-utc-ts="' in dashboard.text
+    assert 'class="admin-comment-main"' in dashboard.text
+    assert 'class="comment-time" datetime="' in dashboard.text
     assert "https://mail.google.com/mail/?view=cm" in dashboard.text
+
+    card_html = client.get("/c/winter-2026").text
+    assert 'class="comment-time" datetime="' in card_html
+    assert 'data-utc-ts="' in card_html
 
 
 def test_tsv_multi_email_and_cc_upload_and_mail_merge(client: TestClient) -> None:

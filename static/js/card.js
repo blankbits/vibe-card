@@ -1006,7 +1006,39 @@
       });
     });
   }
+
+  // Convert server-rendered UTC timestamps into the browser's local time zone
+  const dateFmt = new Intl.DateTimeFormat(undefined, {
+    month: "short",
+    day: "2-digit",
+    year: "numeric",
+  });
+  const timeFmt = new Intl.DateTimeFormat(undefined, {
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZoneName: "short",
+  });
+
+  const formatLocalTimestamps = (root = document) => {
+    if (!root || typeof root.querySelectorAll !== "function") return;
+    const nodes = root.matches && root.matches("[data-utc-ts]")
+      ? [root]
+      : Array.from(root.querySelectorAll("[data-utc-ts]"));
+    nodes.forEach((el) => {
+      const raw = (el.getAttribute("data-utc-ts") || "").trim();
+      if (!raw) return;
+      const dt = new Date(raw);
+      if (Number.isNaN(dt.getTime())) return;
+      el.textContent = `${dateFmt.format(dt)} \u00b7 ${timeFmt.format(dt)}`;
+    });
+  };
+
+  formatLocalTimestamps(document);
+  document.addEventListener("htmx:afterSwap", (e) => {
+    formatLocalTimestamps(e.detail && e.detail.target ? e.detail.target : document);
+  });
 })();
+
 
 
 

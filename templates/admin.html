@@ -360,10 +360,10 @@
       <div class="admin-comments">
         {% for comment in comments %}
           <article class="admin-comment-row">
-            <div>
+            <div class="admin-comment-main">
               <div class="comment-meta">
                 <strong>{{ comment.author_name }}</strong>
-                <span class="rec-time">{{ comment.created_at | fmt_ts }}</span>
+                <time class="comment-time" datetime="{{ comment.created_at }}" data-utc-ts="{{ comment.created_at }}">{{ comment.created_at | fmt_ts }}</time>
               </div>
               <p class="admin-comment-body">{{ comment.body }}</p>
             </div>
@@ -434,7 +434,7 @@
                 <td>
                   {% if r.open_count > 0 %}
                     <span class="status-badge status-opened">Opened ({{ r.open_count }}x)</span>
-                    <div class="rec-time">{{ r.last_opened_at | fmt_ts }}</div>
+                    <time class="rec-time" datetime="{{ r.last_opened_at }}" data-utc-ts="{{ r.last_opened_at }}">{{ r.last_opened_at | fmt_ts }}</time>
                   {% else %}
                     <span class="status-badge status-unopened">Not opened yet</span>
                   {% endif %}
@@ -442,7 +442,7 @@
                 <td>
                   {% if r.video_watch_count > 0 %}
                     <span class="status-badge status-video">Watched Video ({{ r.video_watch_count }}x)</span>
-                    <div class="rec-time">{{ r.video_watched_at | fmt_ts }}</div>
+                    <time class="rec-time" datetime="{{ r.video_watched_at }}" data-utc-ts="{{ r.video_watched_at }}">{{ r.video_watched_at | fmt_ts }}</time>
                   {% else %}
                     <span class="rec-time">&mdash;</span>
                   {% endif %}
