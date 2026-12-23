@@ -1162,10 +1162,12 @@ body.page-card {
 
 .comment-time {
   font-family: var(--font-mono);
-  font-size: 0.76rem;
+  font-size: 0.68rem;
+  letter-spacing: -0.01em;
   color: var(--ink-muted);
   margin-left: auto;
   text-align: right;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1769,8 +1771,9 @@ body.page-admin .field-row select option {
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--admin-muted);
-  padding: 8px 8px 10px;
+  padding: 8px 10px 10px;
   border-bottom: 1px solid var(--admin-border);
+  white-space: nowrap;
 }
 
 .table-sort-btn {
@@ -1822,9 +1825,24 @@ body.page-admin .field-row select option {
 }
 
 .receipt-table td {
-  padding: 12px 8px;
+  padding: 12px 10px;
   border-bottom: 1px solid #f0ebe2;
   vertical-align: top;
+}
+
+.receipt-table td:first-child {
+  min-width: 190px;
+}
+
+.receipt-table td:nth-child(2),
+.receipt-table td:nth-child(3) {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.receipt-table td:nth-child(4) {
+  width: 1%;
+  white-space: nowrap;
 }
 
 .rec-name {
@@ -1837,16 +1855,22 @@ body.page-admin .field-row select option {
   margin-top: 2px;
 }
 
-.rec-email,
-.rec-time {
+.rec-email {
   font-size: 0.76rem;
   color: var(--admin-muted);
   margin-top: 2px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .rec-time {
   display: block;
   font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: -0.01em;
+  color: var(--admin-muted);
+  margin-top: 3px;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1858,6 +1882,7 @@ body.page-admin .field-row select option {
   font-weight: 600;
   margin-right: 4px;
   margin-bottom: 3px;
+  white-space: nowrap;
 }
 
 .status-opened {
@@ -1880,7 +1905,7 @@ body.page-admin .field-row select option {
   display: flex;
   align-items: center;
   gap: 5px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
 
 .mini-btn,
@@ -1890,10 +1915,10 @@ body.page-admin .field-row select option {
   border: 1px solid var(--admin-btn-border);
   background: var(--admin-primary);
   color: var(--admin-btn-text);
-  padding: 6px 11px;
+  padding: 5px 9px;
   border-radius: 8px;
   font-family: var(--font-sans);
-  font-size: 0.8rem;
+  font-size: 0.76rem;
   font-weight: 500;
   line-height: 1.2;
   text-decoration: none;
