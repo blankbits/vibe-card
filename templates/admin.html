@@ -448,13 +448,15 @@
                   {% endif %}
                 </td>
                 <td class="rec-actions">
-                  <a href="{{ row.gmail_url }}" target="_blank" rel="noopener" class="mini-btn gmail-mini-btn" title="Compose personalized email in Gmail">Gmail &nearr;</a>
-                  <button type="button" class="mini-btn copy-link-btn" data-copy-url="{{ row.personal_url }}">Copy Link</button>
-                  <form action="/admin/cards/{{ active_card.slug }}/recipients/{{ r.id }}/delete" method="post" class="inline-form">
-                    <input type="hidden" name="sort" value="{{ receipt_sort or '' }}" />
-                    <input type="hidden" name="dir" value="{{ receipt_dir or '' }}" />
-                    <button type="submit" class="mini-btn danger-btn" aria-label="Remove {{ r.name }}">Remove</button>
-                  </form>
+                  <div class="rec-actions-group">
+                    <a href="{{ row.gmail_url }}" target="_blank" rel="noopener" class="mini-btn gmail-mini-btn" title="Compose personalized email in Gmail">Gmail &nearr;</a>
+                    <button type="button" class="mini-btn copy-link-btn" data-copy-url="{{ row.personal_url }}">Copy Link</button>
+                    <form action="/admin/cards/{{ active_card.slug }}/recipients/{{ r.id }}/delete" method="post" class="inline-form">
+                      <input type="hidden" name="sort" value="{{ receipt_sort or '' }}" />
+                      <input type="hidden" name="dir" value="{{ receipt_dir or '' }}" />
+                      <button type="submit" class="mini-btn danger-btn" aria-label="Remove {{ r.name }}">Remove</button>
+                    </form>
+                  </div>
                 </td>
               </tr>
             {% else %}

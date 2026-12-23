@@ -1902,7 +1902,10 @@ body.page-admin .field-row select option {
 
 .rec-actions {
   white-space: nowrap;
-  display: flex;
+}
+
+.rec-actions-group {
+  display: inline-flex;
   align-items: center;
   gap: 5px;
   flex-wrap: nowrap;
